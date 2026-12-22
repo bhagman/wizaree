@@ -118,11 +118,11 @@ W.ITEMS = {
 /* Shop stock: [item, earliest story stage] */
 W.STOCK = [
   ['dagger', 0], ['staff', 0], ['sling', 0], ['shortsword', 0], ['mace', 0], ['longsword', 0], ['shortbow', 0],
-  ['flail', 1], ['battleaxe', 1], ['wand', 1], ['keensword', 3],
+  ['flail', 1], ['battleaxe', 1], ['wand', 1], ['keensword', 2],
   ['robes', 0], ['leather', 0], ['chain', 0], ['plate', 1], ['tallowed', 2],
   ['buckler', 0], ['kite', 0], ['cap', 0], ['helm', 0], ['ring', 2],
   ['draught', 0], ['antivenin', 0], ['torch', 0], ['thread', 1], ['holywater', 1],
-  ['greater', 2], ['beeswax', 3], ['firescroll', 3], ['sacrament', 4]
+  ['greater', 2], ['beeswax', 2], ['firescroll', 3], ['sacrament', 3]
 ];
 
 /* atk: list of damage dice, one entry per swing. cast: special actions. */
@@ -144,37 +144,37 @@ W.MONSTERS = {
   prior:    { n: 'The Bone Prior', pl: 'Bone Priors', spr: 'skeleton', pal: { a: '#e6d9a8', b: '#93793c', c: '#fff6cf', m: '#cda653' }, lv: 7, hp: [14, 8, 60], ac: 2, atk: [[2, 8, 3], [2, 8, 3]], xp: 1500, gold: [200, 300], type: 'undead', verb: 'brings his crook down on', boss: true, big: 1.4, nosleep: true,
               cast: [{ p: 0.3, text: 'intones the Office of the Dead. Cold washes over the company', dmg: [2, 6, 0], tgt: 'all' }] },
   // III — the Drowned Cloister
-  monk:     { n: 'Drowned Monk', pl: 'Drowned Monks', spr: 'hollow', pal: { a: '#3f5d63', b: '#22363a', c: '#6a8d92', s: '#7fa39a' }, lv: 5, hp: [5, 8, 4], ac: 6, atk: [[2, 6, 1]], xp: 300, gold: [0, 20], type: 'undead', verb: 'clutches at', nosleep: true },
-  wisp:     { n: 'Lantern Wisp', pl: 'Lantern Wisps', spr: 'wisp', pal: { a: '#9fe3d0', b: '#4c9c8a', c: '#f0fff8' }, lv: 5, hp: [3, 6, 0], ac: 2, atk: [[1, 6, 0]], xp: 340, gold: [0, 0], type: 'spirit', verb: 'passes through', fly: true, nosleep: true, onHit: { forget: 0.3 },
-              cast: [{ p: 0.45, text: 'flares, searing', dmg: [3, 6, 0], tgt: 'one' }] },
-  lurker:   { n: 'Cistern Lurker', pl: 'Cistern Lurkers', spr: 'slime', pal: { a: '#2f5a4a', b: '#17332a', c: '#5f9a82' }, lv: 6, hp: [7, 8, 0], ac: 8, atk: [[2, 8, 0]], xp: 360, gold: [0, 30], type: 'ooze', verb: 'engulfs', nosleep: true, onHit: { stun: 0.2 }, big: 1.2 },
-  leech:    { n: 'Mere Leech', pl: 'Mere Leeches', spr: 'leech', pal: { a: '#5a2f3a', b: '#2f171d', c: '#8f5262' }, lv: 4, hp: [4, 6, 0], ac: 6, atk: [[1, 8, 0]], xp: 230, gold: [0, 0], type: 'beast', verb: 'fastens on', onHit: { poison: 0.3 } },
-  vesper:   { n: 'Vesper Cultist', pl: 'Vesper Cultists', spr: 'cultist', pal: { a: '#3a4470', b: '#1f2540', c: '#6170a8', s: '#c9b9a0' }, lv: 6, hp: [5, 6, 0], ac: 6, atk: [[1, 8, 1]], xp: 380, gold: [30, 80], type: 'human', verb: 'strikes at',
-              cast: [{ p: 0.3, text: 'hums the Vesper note at', forget: true, tgt: 'one' }, { p: 0.3, text: 'calls down a chill upon', dmg: [3, 6, 2], tgt: 'one' }] },
-  chorister:{ n: 'Drowned Chorister', pl: 'Drowned Choristers', spr: 'hollow', pal: { a: '#4a6a80', b: '#263a48', c: '#7fa2b8', s: '#9fbfc8' }, lv: 6, hp: [5, 8, 6], ac: 5, atk: [[2, 6, 2]], xp: 350, gold: [0, 0], type: 'undead', verb: 'clutches at', nosleep: true },
-  master:   { n: 'The Choirmaster', pl: 'Choirmasters', spr: 'wraith', pal: { a: '#5f86a0', b: '#2a4254', c: '#b5d6e8' }, lv: 9, hp: [14, 8, 30], ac: 2, atk: [[2, 8, 3], [2, 8, 3]], xp: 4000, gold: [400, 600], type: 'undead', verb: 'beats time upon', boss: true, big: 1.4, nosleep: true,
-              cast: [{ p: 0.35, text: 'raises both arms. The drowned hymn fills the room', dmg: [4, 6, 0], tgt: 'all' }] },
+  monk:     { n: 'Drowned Monk', pl: 'Drowned Monks', spr: 'hollow', pal: { a: '#3f5d63', b: '#22363a', c: '#6a8d92', s: '#7fa39a' }, lv: 6, hp: [6, 8, 10], ac: 4, atk: [[2, 6, 3]], xp: 300, gold: [0, 20], type: 'undead', verb: 'clutches at', nosleep: true },
+  wisp:     { n: 'Lantern Wisp', pl: 'Lantern Wisps', spr: 'wisp', pal: { a: '#9fe3d0', b: '#4c9c8a', c: '#f0fff8' }, lv: 6, hp: [4, 6, 10], ac: 1, atk: [[2, 6, 1]], xp: 340, gold: [0, 0], type: 'spirit', verb: 'passes through', fly: true, nosleep: true, onHit: { forget: 0.3 },
+              cast: [{ p: 0.5, text: 'flares, searing', dmg: [3, 6, 3], tgt: 'one' }] },
+  lurker:   { n: 'Cistern Lurker', pl: 'Cistern Lurkers', spr: 'slime', pal: { a: '#2f5a4a', b: '#17332a', c: '#5f9a82' }, lv: 7, hp: [9, 8, 16], ac: 6, atk: [[2, 8, 4]], xp: 360, gold: [0, 30], type: 'ooze', verb: 'engulfs', nosleep: true, onHit: { stun: 0.2 }, big: 1.2 },
+  leech:    { n: 'Mere Leech', pl: 'Mere Leeches', spr: 'leech', pal: { a: '#5a2f3a', b: '#2f171d', c: '#8f5262' }, lv: 5, hp: [5, 6, 8], ac: 5, atk: [[2, 6, 1]], xp: 230, gold: [0, 0], type: 'beast', verb: 'fastens on', onHit: { poison: 0.3 } },
+  vesper:   { n: 'Vesper Cultist', pl: 'Vesper Cultists', spr: 'cultist', pal: { a: '#3a4470', b: '#1f2540', c: '#6170a8', s: '#c9b9a0' }, lv: 6, hp: [6, 8, 8], ac: 5, atk: [[2, 6, 1]], xp: 380, gold: [30, 80], type: 'human', verb: 'strikes at',
+              cast: [{ p: 0.25, text: 'hums the Vesper note at', forget: true, tgt: 'one' }, { p: 0.4, text: 'calls down a chill upon', dmg: [3, 6, 4], tgt: 'one' }] },
+  chorister:{ n: 'Drowned Chorister', pl: 'Drowned Choristers', spr: 'hollow', pal: { a: '#4a6a80', b: '#263a48', c: '#7fa2b8', s: '#9fbfc8' }, lv: 6, hp: [7, 8, 12], ac: 4, atk: [[2, 6, 3]], xp: 350, gold: [0, 0], type: 'undead', verb: 'clutches at', nosleep: true },
+  master:   { n: 'The Choirmaster', pl: 'Choirmasters', spr: 'wraith', pal: { a: '#5f86a0', b: '#2a4254', c: '#b5d6e8' }, lv: 9, hp: [16, 10, 90], ac: 1, atk: [[2, 8, 4], [2, 8, 4]], xp: 4000, gold: [400, 600], type: 'undead', verb: 'beats time upon', boss: true, big: 1.4, nosleep: true, resist: { cold: 0.5 },
+              cast: [{ p: 0.32, text: 'raises both arms. The drowned hymn fills the room', dmg: [4, 6, 2], tgt: 'all' }] },
   // IV — the Foundry of Hours
-  imp:      { n: 'Slag Imp', pl: 'Slag Imps', spr: 'imp', pal: { a: '#b5451f', b: '#6a2410', c: '#f09a3e' }, lv: 7, hp: [5, 8, 0], ac: 3, atk: [[2, 6, 0]], xp: 650, gold: [0, 30], type: 'fiend', verb: 'claws', resist: { fire: 0 },
-              cast: [{ p: 0.4, text: 'spits molten slag at', dmg: [4, 6, 0], tgt: 'one' }] },
-  automaton:{ n: 'Brass Automaton', pl: 'Brass Automata', spr: 'golem', pal: { a: '#a8843a', b: '#5e4a1f', c: '#e0c070' }, lv: 8, hp: [8, 10, 10], ac: 0, atk: [[3, 6, 2]], xp: 950, gold: [0, 0], type: 'construct', verb: 'hammers', nosleep: true, resist: { fire: 0.5, cold: 0.5 } },
-  cinder:   { n: 'Cinder Hound', pl: 'Cinder Hounds', spr: 'hound', pal: { a: '#7a2e1a', b: '#3d150c', c: '#e0752a' }, lv: 8, hp: [7, 8, 0], ac: 4, atk: [[2, 8, 2]], xp: 800, gold: [0, 0], type: 'beast', verb: 'savages', resist: { fire: 0 },
-              cast: [{ p: 0.3, text: 'breathes a sheet of flame over the company', dmg: [3, 6, 0], tgt: 'all' }] },
-  founder:  { n: 'Vesper Founder', pl: 'Vesper Founders', spr: 'cultist', pal: { a: '#6a3a22', b: '#3a1f12', c: '#a8683a', s: '#d0b090' }, lv: 8, hp: [7, 6, 5], ac: 4, atk: [[2, 6, 2]], xp: 880, gold: [60, 150], type: 'human', verb: 'strikes at',
-              cast: [{ p: 0.3, text: 'hurls a ladle of bronze over the company', dmg: [4, 6, 0], tgt: 'all' }, { p: 0.2, text: 'hums the Vesper note at', forget: true, tgt: 'one' }] },
-  molten:   { n: 'Molten Tallow', pl: 'Molten Tallows', spr: 'slime', pal: { a: '#e08a2a', b: '#8a4410', c: '#ffd070' }, lv: 7, hp: [9, 8, 0], ac: 8, atk: [[2, 10, 0]], xp: 720, gold: [0, 40], type: 'ooze', verb: 'scalds', nosleep: true, resist: { fire: 0 }, big: 1.2 },
-  bellfounder: { n: 'The Bellfounder', pl: 'Bellfounders', spr: 'golem', pal: { a: '#c9973a', b: '#6a4a14', c: '#ffe08a', e: '#ff5a1e' }, lv: 12, hp: [20, 10, 60], ac: -2, atk: [[3, 8, 4], [3, 8, 4]], xp: 12000, gold: [900, 1300], type: 'construct', verb: 'brings its mould-hammer down on', boss: true, big: 1.6, nosleep: true, resist: { fire: 0.25 },
-              cast: [{ p: 0.3, text: 'tips its crucible. Bronze floods the floor', dmg: [6, 6, 0], tgt: 'all' }] },
+  imp:      { n: 'Slag Imp', pl: 'Slag Imps', spr: 'imp', pal: { a: '#b5451f', b: '#6a2410', c: '#f09a3e' }, lv: 7, hp: [6, 8, 8], ac: 2, atk: [[2, 6, 2]], xp: 650, gold: [0, 30], type: 'fiend', verb: 'claws', resist: { fire: 0 },
+              cast: [{ p: 0.42, text: 'spits molten slag at', dmg: [4, 6, 2], tgt: 'one' }] },
+  automaton:{ n: 'Brass Automaton', pl: 'Brass Automata', spr: 'golem', pal: { a: '#a8843a', b: '#5e4a1f', c: '#e0c070' }, lv: 8, hp: [10, 10, 20], ac: -1, atk: [[3, 6, 4]], xp: 950, gold: [0, 0], type: 'construct', verb: 'hammers', nosleep: true, resist: { fire: 0.5, cold: 0.5 } },
+  cinder:   { n: 'Cinder Hound', pl: 'Cinder Hounds', spr: 'hound', pal: { a: '#7a2e1a', b: '#3d150c', c: '#e0752a' }, lv: 8, hp: [8, 8, 12], ac: 3, atk: [[2, 8, 3]], xp: 800, gold: [0, 0], type: 'beast', verb: 'savages', resist: { fire: 0 },
+              cast: [{ p: 0.3, text: 'breathes a sheet of flame over the company', dmg: [3, 6, 2], tgt: 'all' }] },
+  founder:  { n: 'Vesper Founder', pl: 'Vesper Founders', spr: 'cultist', pal: { a: '#6a3a22', b: '#3a1f12', c: '#a8683a', s: '#d0b090' }, lv: 8, hp: [8, 6, 12], ac: 3, atk: [[2, 6, 3]], xp: 880, gold: [60, 150], type: 'human', verb: 'strikes at',
+              cast: [{ p: 0.32, text: 'hurls a ladle of bronze over the company', dmg: [4, 6, 1], tgt: 'all' }, { p: 0.2, text: 'hums the Vesper note at', forget: true, tgt: 'one' }] },
+  molten:   { n: 'Molten Tallow', pl: 'Molten Tallows', spr: 'slime', pal: { a: '#e08a2a', b: '#8a4410', c: '#ffd070' }, lv: 7, hp: [10, 8, 16], ac: 6, atk: [[2, 10, 3]], xp: 720, gold: [0, 40], type: 'ooze', verb: 'scalds', nosleep: true, resist: { fire: 0 }, big: 1.2 },
+  bellfounder: { n: 'The Bellfounder', pl: 'Bellfounders', spr: 'golem', pal: { a: '#c9973a', b: '#6a4a14', c: '#ffe08a', e: '#ff5a1e' }, lv: 12, hp: [24, 10, 175], ac: -2, atk: [[3, 8, 6], [3, 8, 6]], xp: 12000, gold: [900, 1300], type: 'construct', verb: 'brings its mould-hammer down on', boss: true, big: 1.6, nosleep: true, resist: { fire: 0.25, cold: 0.75 },
+              cast: [{ p: 0.32, text: 'tips its crucible. Bronze floods the floor', dmg: [5, 8, 2], tgt: 'all' }] },
   // V — the Belfry Below
-  echo:     { n: 'Echo', pl: 'Echoes', spr: 'wraith', pal: { a: '#6a5a8a', b: '#2f2744', c: '#b0a0d8' }, lv: 10, hp: [8, 8, 0], ac: 0, atk: [[2, 8, 2]], xp: 1500, gold: [0, 0], type: 'spirit', verb: 'reaches into', fly: true, nosleep: true, onHit: { forget: 0.35 } },
-  knight:   { n: 'Toll Knight', pl: 'Toll Knights', spr: 'knight', pal: { a: '#5a5f6a', b: '#2a2d34', c: '#9aa2b0', m: '#cda653' }, lv: 11, hp: [10, 10, 10], ac: -3, atk: [[3, 8, 3], [3, 8, 3]], xp: 2000, gold: [80, 200], type: 'undead', verb: 'cuts at', nosleep: true },
-  fiend:    { n: 'Clapper Fiend', pl: 'Clapper Fiends', spr: 'imp', pal: { a: '#4a3a6a', b: '#201834', c: '#9a7ad0' }, lv: 11, hp: [9, 8, 10], ac: -1, atk: [[2, 10, 2], [2, 10, 2]], xp: 2100, gold: [0, 100], type: 'fiend', verb: 'batters', big: 1.25,
-              cast: [{ p: 0.3, text: 'strikes itself like a gong. The peal staggers the company', dmg: [4, 6, 0], tgt: 'all', stun: 0.25 }] },
-  saint:    { n: 'Hollow Saint', pl: 'Hollow Saints', spr: 'cultist', pal: { a: '#b8b0a0', b: '#6a6558', c: '#f0ead8', s: '#e8e0c8' }, lv: 10, hp: [8, 6, 10], ac: 1, atk: [[2, 6, 0]], xp: 1800, gold: [100, 250], type: 'undead', verb: 'lays a cold hand on',
-              cast: [{ p: 0.35, text: 'pronounces an anathema upon', dmg: [6, 6, 0], tgt: 'one' }, { p: 0.25, text: 'hums the Vesper note at', forget: true, tgt: 'one' }] },
-  sexton:   { n: 'The Sexton', pl: 'Sextons', spr: 'sexton', pal: { a: '#2c2a30', b: '#141318', c: '#5a5660', s: '#c8bfae', m: '#cda653' }, lv: 15, hp: [30, 8, 180], ac: -4, atk: [[3, 10, 5], [3, 10, 5]], xp: 0, gold: [0, 0], type: 'human', verb: 'swings the bell-rope\u2019s iron weight at', boss: true, big: 1.6, nosleep: true,
-              cast: [{ p: 0.3, text: 'hauls the rope. THE BELL TOLLS', dmg: [6, 6, 4], tgt: 'all', forgetAll: 0.35, toll: true },
-                     { p: 0.2, text: 'speaks, quite gently, the name of someone lost to', dmg: [8, 8, 0], tgt: 'one' }] }
+  echo:     { n: 'Echo', pl: 'Echoes', spr: 'wraith', pal: { a: '#6a5a8a', b: '#2f2744', c: '#b0a0d8' }, lv: 10, hp: [9, 8, 16], ac: -1, atk: [[3, 8, 3]], xp: 1500, gold: [0, 0], type: 'spirit', verb: 'reaches into', fly: true, nosleep: true, onHit: { forget: 0.35 } },
+  knight:   { n: 'Toll Knight', pl: 'Toll Knights', spr: 'knight', pal: { a: '#5a5f6a', b: '#2a2d34', c: '#9aa2b0', m: '#cda653' }, lv: 11, hp: [12, 10, 28], ac: -3, atk: [[3, 8, 4], [3, 8, 4]], xp: 2000, gold: [80, 200], type: 'undead', verb: 'cuts at', nosleep: true },
+  fiend:    { n: 'Clapper Fiend', pl: 'Clapper Fiends', spr: 'imp', pal: { a: '#4a3a6a', b: '#201834', c: '#9a7ad0' }, lv: 11, hp: [11, 8, 24], ac: -1, atk: [[2, 10, 4], [2, 10, 4]], xp: 2100, gold: [0, 100], type: 'fiend', verb: 'batters', big: 1.25,
+              cast: [{ p: 0.3, text: 'strikes itself like a gong. The peal staggers the company', dmg: [4, 6, 3], tgt: 'all', stun: 0.25 }] },
+  saint:    { n: 'Hollow Saint', pl: 'Hollow Saints', spr: 'cultist', pal: { a: '#b8b0a0', b: '#6a6558', c: '#f0ead8', s: '#e8e0c8' }, lv: 10, hp: [10, 8, 20], ac: 0, atk: [[2, 6, 3]], xp: 1800, gold: [100, 250], type: 'undead', verb: 'lays a cold hand on',
+              cast: [{ p: 0.38, text: 'pronounces an anathema upon', dmg: [6, 6, 4], tgt: 'one' }, { p: 0.25, text: 'hums the Vesper note at', forget: true, tgt: 'one' }] },
+  sexton:   { n: 'The Sexton', pl: 'Sextons', spr: 'sexton', pal: { a: '#2c2a30', b: '#141318', c: '#5a5660', s: '#c8bfae', m: '#cda653' }, lv: 15, hp: [36, 10, 350], ac: -4, atk: [[4, 10, 8], [4, 10, 8]], xp: 0, gold: [0, 0], type: 'human', verb: 'swings the bell-rope\u2019s iron weight at', boss: true, big: 1.6, nosleep: true,
+              cast: [{ p: 0.32, text: 'hauls the rope. THE BELL TOLLS', dmg: [6, 8, 5], tgt: 'all', forgetAll: 0.35, toll: true },
+                     { p: 0.22, text: 'speaks, quite gently, the name of someone lost to', dmg: [8, 8, 6], tgt: 'one' }] }
 };
 
 /* Maps. # wall  . floor  D door  S secret door  L locked gate  ~ water  < up  > down  letters: events */

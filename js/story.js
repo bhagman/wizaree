@@ -190,18 +190,42 @@ W.Story = { arrive: [] };
         'It is the same street all the way down.'
       ]]);
     } },
-    B: H.boss({
-      id: 'prior', kicker: 'the long passage', title: 'The Bone Prior',
-      pages: [
-        'He stands in the passage in the rags of a cope, a crook of yellow bone in his hand, and he is reciting the office for the dead.',
-        '<span class="said">&ldquo;Grant rest to thy servant &mdash; to thy servant &mdash; to thy servant &mdash;&rdquo;</span>',
-        'He has no names to put in it. He has been trying to finish the sentence for sixty years.'
-      ],
-      spec: [['prior', 1], ['bone', 3]], intro: 'The Bone Prior turns. Along the walls, three of his brothers step down out of the masonry.',
-      after: async g => {
+    B: {
+      sprite: M.prior.spr, pal: M.prior.pal, big: M.prior.big, once: true,
+      run: async (ev, g) => {
+        await H.read('the long passage', 'The Bone Prior', [[
+          'He stands in the passage in the rags of a cope, a crook of yellow bone in his hand, and he is reciting the office for the dead.',
+          '<span class="said">&ldquo;Grant rest to thy servant &mdash; to thy servant &mdash; to thy servant &mdash;&rdquo;</span>',
+          'He has no names to put in it. He has been trying to finish the sentence for sixty years.'
+        ]]);
+        const hasRoll = W.Game.has('roll');
+        const opts = [];
+        if (hasRoll) opts.push({ label: 'Read the Roll to him', value: 'read', hint: 'the 411 names' });
+        opts.push({ label: 'Stand and fight', value: 'fight' }, { label: 'Back away', value: 0 });
+        const go = await UI.pick('The Bone Prior', hasRoll ? 'The Roll of the Dead is in your pack.' : 'There will be no running from this.', opts, true);
+        if (!go) return false;
+        if (go === 'read') {
+          W.Audio.play('chant');
+          await H.read('the long passage', 'The Office Finished', [[
+            'You untie the black cord and read the first line aloud: <span class="carved">Joan Cooper. Piers Cooper. Agnes Tyler. Wat Fenner.</span>',
+            'The Prior stops. The yellow crook lowers to the flagstones. As you read, his jaw moves in silence, fitting each name into the sentence he has carried for sixty years.',
+            '<span class="said">&ldquo;&mdash; grant them rest, O Lord, and let light perpetual shine upon them.&rdquo;</span>',
+            'When the last name is spoken, the cope folds slowly down into an empty heap of dry bone. Along the walls, his three servers stay still.'
+          ]]);
+          g.flags.boss1 = 1; g.flags.priorSpared = 1;
+          W.Game.give('ring');
+          const alive = W.Game.alive(), each = Math.floor(1500 / Math.max(1, alive.length));
+          alive.forEach(c => { c.xp += each; });
+          await UI.say('Among the folds of his cope: a <b>Ring of Warding</b>. Each survivor earns ' + each + ' experience. The way down is open.', 'gold', 1200);
+          W.Game.save();
+          return;
+        }
+        const r = await W.Game.battle([['prior', 1], ['bone', 3]], { noFlee: true, intro: 'The Bone Prior turns. Along the walls, three of his brothers step down out of the masonry.' });
+        if (r !== 'win') return H.lost(r);
         g.flags.boss1 = 1; W.Game.give('ring');
         await UI.say('Among the bones: his ring of office. It is a <b>Ring of Warding</b>. The way down is open.', 'gold', 1200);
+        W.Game.save();
       }
-    })
+    }
   };
 })();

@@ -18,7 +18,7 @@ W.Game = (function () {
     if (f == null) f = G.floor;
     const ch = raw(x, y, f);
     if (ch === 'S') return G.found[f + ':' + x + ',' + y] ? 'D' : 'S';
-    if (ch === '~') return G.flags.drained ? '.' : '~';
+    if (ch === '~') return (f === 2 && G.flags.drained) ? '.' : '~';
     return '#.DL<>'.includes(ch) ? ch : '.';
   }
   const isOpen = (x, y, f) => !!G.open[(f == null ? G.floor : f) + ':' + x + ',' + y];
@@ -63,6 +63,7 @@ W.Game = (function () {
 
   /* ---------- pack ---------- */
   const has = id => G.pack.includes(id);
+  const carries = id => has(id) || G.party.some(c => Object.values(c.eq).includes(id));
   function take(id) { const i = G.pack.indexOf(id); if (i < 0) return false; G.pack.splice(i, 1); return true; }
   function give(id) { if (G.pack.length >= 40 && W.ITEMS[id].type !== 'quest') return false; G.pack.push(id); return true; }
   function counts(filter) {
@@ -207,8 +208,9 @@ W.Game = (function () {
     'the face of the first person they loved', 'what their own laugh sounds like', 'why they carry the small stone in their pocket', 'the taste of the bread at home'];
   async function toll() {
     G.bell = 0; G.bellAt = 78 - G.floor * 7 + R.rnd(30);
-    W.Audio.play('bell'); UI().toll();
-    await UI().say('Far below, the Bell tolls. Once.', 'lore', 1500);
+    W.Audio.play('bell', G.floor); UI().toll();
+    const msg = G.floor >= 4 ? 'Ahead in the dark, the Bell tolls. The stone shakes.' : (G.floor === 3 ? 'Just below the casting floor, the Bell tolls. Once.' : 'Far below, the Bell tolls. Once.');
+    await UI().say(msg, 'lore', 1500);
     if (G.ward > 0) { G.ward--; return UI().say('You hold to what you know, and the note passes over you.' + (G.ward ? '' : ' That was the last of your warding.'), 'good', 600); }
     const r = Math.random(), casters = alive().filter(c => c.slots.some(n => n > 0) && !R.quiet(c));
     if (r < 0.45) {
@@ -272,6 +274,10 @@ W.Game = (function () {
       if (await UI().confirm('The Stair', 'Climb back up to Hollowmere?')) { W.Audio.play('stairs'); return toTown('You climb out into grey daylight.'); }
       return;
     }
+    if (!up && G.floor === 1 && !G.flags.stair2Open && W.Story.blackWater) {
+      const r = await W.Story.blackWater(G);
+      if (r !== 'descend') return r;
+    }
     if (!up && G.floor >= W.LAST_FLOOR) return W.Story.finale(G);
     const nf = G.floor + (up ? -1 : 1);
     if (!await UI().confirm('The Stair', up ? 'Climb to ' + W.FLOORS[nf].name + '?' : 'Descend to ' + W.FLOORS[nf].name + '?')) return;
@@ -292,7 +298,7 @@ W.Game = (function () {
     }
     const ev = eventAt(G.x, G.y);
     if (ev && !ev.sprite && (ev.repeat || !isDone(ev))) { const r = await runEvent(ev); if (r === 'gone' || G.inTown) return; }
-    if (G.floor >= 2 && !G.flags.sexton && !G.flags.ending) { G.bell++; if (G.bell >= G.bellAt) await toll(); }
+    if (G.floor >= 2 && !G.flags.sexton && !G.flags.ending && !(G.floor === 4 && G.flags.threshold)) { G.bell++; if (G.bell >= G.bellAt) await toll(); }
     if (!inRect(W.FLOORS[G.floor].safe, G.x, G.y) && G.since > 5 && R.chance(0.085) && !(ev && ev.repeat)) await randomEncounter();
   }
   async function search() {
@@ -310,6 +316,7 @@ W.Game = (function () {
     const act = { w: () => step(0), ArrowUp: () => step(0), s: () => step(2), ArrowDown: () => step(2), a: () => turn(-1), ArrowLeft: () => turn(-1),
       d: () => turn(1), ArrowRight: () => turn(1), q: () => step(3), e: () => step(1), ' ': search, Enter: search, c: () => W.Camp.open(),
       v: async () => { const m = W.World.cycleMode(); UI().log('View: ' + m + (m === 'vector' ? ' \u2014 as it was in 1981.' : '.')); },
+      t: async () => { UI().log('Text pace: ' + UI().cycleSpeed() + '.'); },
       n: async () => { UI().log(W.Audio.toggle() ? 'Sound off.' : 'Sound on.'); } }[k];
     if (!act) return;
     busy = true;
@@ -318,7 +325,7 @@ W.Game = (function () {
 
   return {
     get G() { return G; }, get busy() { return busy; }, reset() { G = newState(); return G; },
-    cell, isOpen, eventAt, objects, objectAt, find, openDir, has, take, give, counts, usables, alive, wiped, addLight, markSeen,
+    cell, isOpen, eventAt, objects, objectAt, find, openDir, has, carries, take, give, counts, usables, alive, wiped, addLight, markSeen,
     save, load, hasSave, enter, toTown, gameOver, battle, chest, refresh, exploring, key, step, turn, toll, N
   };
 })();

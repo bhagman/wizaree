@@ -109,7 +109,7 @@
     g: H.chest('blade', ['rapier', 'sacrament'], [300, 450]),
     h: H.chest('blade', ['fplate'], [150, 250]),
     p: H.chest(null, ['hammer', 'signet'], [300, 500]),
-    n: { sprite: 'npc', pal: { a: '#6a3a22', b: '#3a1f12', c: '#a8683a' }, run: clay },
+    n: { sprite: 'npc', pal: { a: '#6a3a22', b: '#3a1f12', c: '#a8683a' }, hidden: g => g.flags.ending === 'names', run: clay },
     v: { repeat: true, run: async () => {
       W.Audio.play('fire'); UI.flash('#ff7a2a');
       W.Game.alive().forEach(c => { c.hp = Math.max(1, c.hp - R.roll([1, 8, 2])); });

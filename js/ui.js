@@ -1,7 +1,9 @@
 /* Wizaree — DOM interface: menus, log, roster, automap, pages. Everything async returns a Promise. */
 W.UI = (function () {
   const $ = id => document.getElementById(id);
-  let menu = null, waiting = null, input = null, speed = 1;
+  const SPEEDS = [{ name: 'normal', v: 1 }, { name: 'brisk', v: 0.45 }, { name: 'fast', v: 0.12 }];
+  let menu = null, waiting = null, input = null, speedIdx = 0, speed = 1;
+  try { const sv = +localStorage.getItem('wizaree.speed'); if (SPEEDS[sv]) { speedIdx = sv; speed = SPEEDS[sv].v; } } catch (e) {}
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   function init() {
@@ -33,7 +35,8 @@ W.UI = (function () {
     const el = $('log'), p = document.createElement('p');
     if (cls) p.className = cls;
     p.innerHTML = html; el.appendChild(p);
-    while (el.children.length > 7) el.removeChild(el.firstChild);
+    while (el.children.length > 60) el.removeChild(el.firstChild);
+    el.scrollTop = el.scrollHeight;
   }
   function pause(ms) {
     return new Promise(resolve => { waiting = { resolve, timer: setTimeout(() => { waiting = null; resolve(); }, ms * speed) }; });
@@ -122,7 +125,8 @@ W.UI = (function () {
     $('pad').hidden = false;
     if (W.Game.busy) { box.innerHTML = '<div class="m-text">&hellip;</div>'; return; }
     const rows = [['W / &uarr;', 'forward', 'w'], ['S / &darr;', 'back', 's'], ['A D / &larr; &rarr;', 'turn', null], ['Q E', 'sidestep', null],
-      ['Space', 'search / use', ' '], ['C', 'make camp', 'c'], ['V', 'view: ' + W.World.mode, 'v'], ['N', W.Audio.muted ? 'sound: off' : 'sound: on', 'n']];
+      ['Space', 'search / use', ' '], ['C', 'make camp', 'c'], ['V', 'view: ' + W.World.mode, 'v'],
+      ['T', 'pace: ' + SPEEDS[speedIdx].name, 't'], ['N', W.Audio.muted ? 'sound: off' : 'sound: on', 'n']];
     box.innerHTML = '<div class="m-title">Explore</div><div class="keys">' +
       rows.map(r => '<kbd>' + r[0] + '</kbd>' + (r[2] ? '<button data-k="' + r[2] + '">' + r[1] + '</button>' : '<span>' + r[1] + '</span>')).join('') + '</div>';
     box.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { W.Audio.init(); press(b.dataset.k); }));
@@ -228,6 +232,13 @@ W.UI = (function () {
   }
   function title(show) { $('title').hidden = !show; }
 
+  function cycleSpeed() {
+    speedIdx = (speedIdx + 1) % SPEEDS.length;
+    speed = SPEEDS[speedIdx].v;
+    try { localStorage.setItem('wizaree.speed', String(speedIdx)); } catch (e) {}
+    return SPEEDS[speedIdx].name;
+  }
+
   return { init, log, say, pause, pick, confirm, cont, ask, menu: menuOpts, idle, page, closePage, prose, tell, roster, pcFx, map, where, banner, flash, shake, toll, foes, title, esc,
-    clearLog() { $('log').innerHTML = ''; }, get busy() { return !!menu || !!waiting || !!input; }, setSpeed(s) { speed = s; } };
+    clearLog() { $('log').innerHTML = ''; }, get busy() { return !!menu || !!waiting || !!input; }, setSpeed(s) { speed = s; }, cycleSpeed };
 })();

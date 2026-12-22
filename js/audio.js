@@ -78,8 +78,10 @@ W.Audio = (function () {
     level: () => { [523, 659, 784, 1047, 1319].forEach((f, i) => tone('triangle', f, f, 0.22, 0.14, i * 0.09)); },
     encounter: () => { tone('sawtooth', 110, 104, 0.5, 0.2); tone('sawtooth', 156, 147, 0.5, 0.16); noise(0.2, 200, 1, 0.3, 0, 'lowpass'); },
     lose: () => { [330, 294, 247, 196, 147].forEach((f, i) => tone('triangle', f, f, 0.5, 0.16, i * 0.32)); },
-    bell: () => bell(98, 0.4, 7),
+    bell: depth => { const d = depth == null ? 2 : Math.max(0, Math.min(4, depth)); bell(98 - d * 2, 0.28 + d * 0.06, 6 + d * 0.6); },
     chime: () => bell(392, 0.14, 2.2),
+    chant: () => { [293.7, 329.6, 392].forEach((f, i) => tone('sine', f, f, 0.75, 0.14, i * 0.42)); },
+    chantFull: () => { [293.7, 329.6, 392, 440].forEach((f, i) => tone('sine', f, f, i === 3 ? 1.6 : 0.75, i === 3 ? 0.18 : 0.14, i * 0.44)); bell(196, 0.24, 5.5); },
     shatter: () => { bell(98, 0.5, 2); for (let i = 0; i < 14; i++) noise(0.2, 1500 + Math.random() * 5000, 4, 0.25, 0.1 + i * 0.09); tone('sawtooth', 98, 20, 2.5, 0.3, 0.1); }
   };
 
@@ -99,7 +101,7 @@ W.Audio = (function () {
 
   return {
     init,
-    play(name) { if (!ctx || muted || !S[name]) return; try { S[name](); } catch (e) { /* audio is never fatal */ } },
+    play(name, arg) { if (!ctx || muted || !S[name]) return; try { S[name](arg); } catch (e) { /* audio is never fatal */ } },
     ambient(level) {
       if (!ctx) return;
       const v = level == null ? 0 : 0.09 + level * 0.012;
