@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wizaree — End-to-End Playtest</title>
+<link rel="stylesheet" href="../css/style.css">
+<style>
+  #pt-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 9999; background: rgba(11,9,7,.92); border-bottom: 1px solid #5a4a36; padding: 6px 12px; font: 13px/1.35 monospace; max-height: 45vh; overflow: auto; }
+  #pt-status.pass { color: #74ab98; font-weight: bold; }
+  #pt-status.fail { color: #e2674f; font-weight: bold; }
+</style>
+</head>
+<body>
+<div id="pt-bar"><div id="pt-status">RUNNING</div><pre id="pt-out"></pre></div>
+<div id="app">
+  <section id="view" aria-label="Dungeon view">
+    <canvas id="gl"></canvas>
+    <div id="vignette"></div>
+    <div id="flash"></div>
+    <div id="banner"></div>
+    <div id="foes"></div>
+    <div id="page" hidden></div>
+    <div id="pad" hidden>
+      <button data-k="q">&#8676;</button>
+      <button data-k="w">&#9650;</button>
+      <button data-k="e">&#8677;</button>
+      <button data-k="a">&#8630;</button>
+      <button data-k="s">&#9660;</button>
+      <button data-k="d">&#8631;</button>
+    </div>
+  </section>
+  <aside id="side">
+    <div id="mapbox">
+      <canvas id="map" width="300" height="300"></canvas>
+      <div id="where"><span id="where-name">Hollowmere</span><span id="where-dir"></span></div>
+    </div>
+    <div id="cmd"></div>
+  </aside>
+  <section id="log" aria-live="polite"></section>
+  <section id="roster"></section>
+  <div id="title">
+    <div class="title-inner">
+      <div class="title-kicker">A chronicle of Hollowmere</div>
+      <h1>Wizaree</h1>
+      <div class="title-sub">The Drowned Bell of Hollowmere</div>
+      <div id="title-menu"></div>
+      <div class="title-foot">Playtest harness</div>
+    </div>
+  </div>
+</div>
+
+<script>
+window.__PT_ERRORS = [];
+window.addEventListener('error', e => window.__PT_ERRORS.push('JS Error: ' + e.message));
+window.addEventListener('unhandledrejection', e => window.__PT_ERRORS.push('Rejection: ' + (e.reason && e.reason.message || e.reason)));
+const _origErr = console.error.bind(console);
+console.error = function (...a) { window.__PT_ERRORS.push('console.error: ' + a.join(' ')); _origErr(...a); };
+</script>
+<script src="../vendor/three.min.js"></script>
+<script src="../js/data.js"></script>
+<script src="../js/sprites.js"></script>
+<script src="../js/audio.js"></script>
+<script src="../js/world.js"></script>
+<script src="../js/ui.js"></script>
+<script src="../js/rules.js"></script>
+<script src="../js/combat.js"></script>
+<script src="../js/story.js"></script>
+<script src="../js/story2.js"></script>
+<script src="../js/story3.js"></script>
+<script src="../js/endings.js"></script>
+<script src="../js/game.js"></script>
+<script src="../js/town.js"></script>
+<script src="../js/muster.js"></script>
+<script>
+(async function () {
+  const out = document.getElementById('pt-out');
+  const status = document.getElementById('pt-status');
+  const results = [];
+  const errors = window.__PT_ERRORS;
+
+  function log(ok, msg) {
+    results.push((ok ? 'PASS: ' : 'FAIL: ') + msg);
+    out.textContent = results.join('\n');
+  }
+  function assert(cond, msg) {
+    if (!cond) { errors.push(msg); log(false, msg); throw new Error(msg); }
+    log(true, msg);
+  }
+  const sleep = ms => new Promise(r => setTimeout(r, ms || 10));
+  const nextFrame = () => new Promise(r => requestAnimationFrame(r));
+  async function waitFor(fn, label, timeout) {
+    const end = Date.now() + (timeout || 12000);
+    while (Date.now() < end) {
+      const v = fn();
+      if (v) return v;
+      if (window.W && W.World && W.World.busy) await nextFrame();
+      else await sleep(10);
+    }
+    throw new Error('Timeout waiting for: ' + label);
+  }
+  function press(key) {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  }
+  async function waitIdle() {
+    await waitFor(() => !W.UI.busy && !W.Game.busy && !W.World.busy, 'idle');
+  }
+  async function clickOpt(match, container) {
+    const box = document.getElementById(container || 'cmd');
+    const btn = await waitFor(() => {
+      const bs = Array.from(box.querySelectorAll('button'));
+      return bs.find(b => !b.disabled && (typeof match === 'string' ? b.textContent.includes(match) : match.test(b.textContent)));
+    }, 'option ' + match);
+    btn.click();
+    await sleep(15);
+  }
+  async function clickContinue() {
+    await clickOpt(/Continue|Return to Hollowmere/);
+  }
+  const getStyle = (id, prop) => getComputedStyle(document.getElementById(id))[prop];
+
+  try {
+    await waitFor(() => window.W && W.UI && document.querySelector('#title-menu button'), 'title screen');
+    try { localStorage.removeItem('wizaree.save.v1'); } catch (e) {}
+    W.UI.setSpeed(0.005);
+    if (location.hash.includes('instant')) {
+      W.World.moveTo = (x, y, d) => { W.World.setPose(x, y, d); return Promise.resolve(); };
+    }
+
+    /* 1. Title screen & CSS #pad[hidden] check */
+    assert(getStyle('pad', 'display') === 'none', '#pad[hidden] hides movement pad on title screen');
+
+    /* 2. Muster: re-roll + start */
+    await clickOpt('A new company', 'title-menu');
+    await waitFor(() => document.getElementById('page').textContent.includes('Who Goes Below'), 'muster page');
+    assert(getStyle('pad', 'display') === 'none', '#page:not([hidden]) ~ #pad hides movement pad behind full-page overlay');
+    await clickOpt('Roll their fortunes again');
+    await clickOpt('Set out with these six');
+    await clickContinue();
+    await clickContinue();
+    await waitFor(() => document.getElementById('page').textContent.includes('Hollowmere'), 'town hub');
+    log(true, 'Title -> Muster (reroll) -> Intro -> Hollowmere');
+
+    /* 3. Town services: Inn (rest + level-up + rumour), Almonry (raise + cure), Shop (buy/sell), Reeve */
+    const G = W.Game.G;
+    G.gold = 5000;
+    G.party[0].xp = 200;
+    G.party[1].hp = 0;
+    G.party[2].poison = true;
+
+    await clickOpt('The Drowned Lamb');
+    await clickOpt('Listen to the talk');
+    await clickOpt('Take rooms');
+    assert(G.party[0].level === 2, 'Inn rest levels up eligible character');
+    await clickOpt('Leave');
+
+    G.party[2].poison = true;
+    await clickOpt('Almonry');
+    await clickOpt(/Raise/);
+    assert(G.party[1].hp > 0, 'Almonry raises fallen party member');
+    await clickOpt('Draw out poison');
+    assert(!G.party[2].poison, 'Almonry cures poison');
+    await clickOpt('Leave');
+
+    await clickOpt('Chandlery');
+    await clickOpt('Provisions');
+    const packBefore = G.pack.length;
+    await clickOpt('Pitch Torch');
+    assert(G.pack.length === packBefore + 1, 'Shop buy adds item to pack');
+    press('Escape'); await sleep(20);
+    await clickOpt('Sell');
+    await clickOpt('Pitch Torch');
+    assert(G.pack.length === packBefore, 'Shop sell removes item from pack');
+    press('Escape'); await sleep(20);
+    await clickOpt('Leave');
+
+    await clickOpt('Reeve');
+    await clickContinue();
+    log(true, 'Town services exercised (Inn, Almonry, Shop buy/sell, Reeve)');
+
+    /* 4. Floor I, #pad visible, view modes, pace toggle, log scrollback, Camp save */
+    await clickOpt('The Abbey Stair');
+    await waitFor(() => document.getElementById('page').textContent.includes('The Cellarage'), 'Floor I arrival');
+    await clickContinue();
+    await waitFor(() => document.getElementById('page').hidden, 'page closed');
+    assert(getStyle('pad', 'display') === 'grid', '#pad is visible while exploring');
+
+    W.Game.G.since = -99999;
+    press('v'); await sleep(20); assert(W.World.mode === 'fine', 'View mode switches to fine');
+    press('v'); await sleep(20); assert(W.World.mode === 'vector', 'View mode switches to vector');
+    press('v'); await sleep(20); assert(W.World.mode === 'retro', 'View mode cycles back to retro');
+
+    press('t'); await sleep(20);
+    W.UI.setSpeed(0.005);
+
+    for (let k = 0; k < 12; k++) W.UI.log('Scrollback test line ' + k);
+    assert(document.getElementById('log').children.length >= 12, 'Log scrollback retains > 7 lines');
+
+    press('c'); await sleep(20);
+    await clickOpt('Write down your names');
+    await clickOpt('Break camp');
+    assert(W.Game.hasSave(), 'Camp save persists save state');
+
+    /* 5. Floor II: Bone Prior peaceful Roll path */
+    for (const c of W.Game.G.party) { while (c.level < 12) W.Rules.levelUp(c); c.hp = c.maxhp; }
+    W.Game.give('roll');
+    W.Game.enter(1, 18, 17, 0, true);
+    await sleep(20);
+    press(' ');
+    await waitFor(() => document.getElementById('page').textContent.includes('Bone Prior'), 'Bone Prior dialogue');
+    await clickContinue();
+    await clickOpt('Read the Roll to him');
+    await waitFor(() => document.getElementById('page').textContent.includes('Office Finished'), 'Bone Prior peaceful prose');
+    await clickContinue();
+    await sleep(30);
+    assert(!!W.Game.G.flags.boss1 && !!W.Game.G.flags.priorSpared, 'Bone Prior resolved peacefully with Roll');
+
+    /* 6. Book I bridge at Floor II down stair */
+    W.Game.enter(1, 16, 18, 3, true);
+    await sleep(20);
+    press(' ');
+    await waitFor(() => document.getElementById('page').textContent.includes('Black Water'), 'Black Water scene');
+    await clickContinue();
+    await clickContinue();
+    await clickContinue();
+    await clickContinue();
+    await waitFor(() => document.getElementById('page').textContent.includes('Hollowmere'), 'Returned to town after Book I bridge');
+    assert(W.Game.G.flags.ended === 2 && W.Game.G.flags.stair2Open === 1, 'Book I bridge sets ended=2 and stair2Open=1');
+
+    /* 7. Floor III: leave town cleanly, descend via stair2Open, turn sluice wheel, drain water, test lift2 */
+    await clickOpt('The Abbey Stair');
+    await sleep(20);
+    W.Game.enter(1, 16, 18, 3, true);
+    await sleep(20);
+    press(' ');
+    await clickOpt('Yes');
+    await waitFor(() => document.getElementById('page').textContent.includes('The Drowned Cloister'), 'Floor III arrival prose');
+    await clickContinue();
+    assert(W.Game.G.floor === 2, 'Descended from Floor II to Floor III cleanly');
+
+    const realBattle = W.Game.battle;
+    W.Game.battle = async () => 'win';
+
+    W.Game.G.since = -99999;
+    W.Game.enter(2, 9, 16, 3, true);
+    await sleep(20);
+    press(' ');
+    await waitFor(() => document.getElementById('page').textContent.includes('Sluice Wheel'), 'Sluice wheel dialogue');
+    await clickContinue();
+    await clickOpt('Turn it');
+    await sleep(50);
+    assert(!!W.Game.G.flags.drained && W.Game.cell(2, 8, 2) === '.', 'Sluice wheel drains Floor III water and reloads level');
+
+    W.Game.enter(2, 12, 1, 3, true);
+    await sleep(20);
+    press(' ');
+    await clickOpt('Ride up to Hollowmere');
+    await waitFor(() => document.getElementById('page').textContent.includes('Hollowmere'), 'Windlass carried party to town');
+    assert(!!W.Game.G.flags.lift2, 'Windlass sets lift2');
+    await clickOpt('The Abbey Lift');
+    await sleep(40);
+    assert(W.Game.G.floor === 2 && W.Game.G.x === 12 && W.Game.G.y === 2, 'Town Abbey Lift descends directly to Floor III');
+
+    /* 8. Floor IV: Mother Clay, Abbot's Confession, Reeve 4 payments */
+    W.Game.enter(3, 12, 8, 0, true);
+    await sleep(20);
+    W.Game.G.gold = 3000;
+    press(' ');
+    await waitFor(() => document.getElementById('page').textContent.includes('Mould-maker'), 'Mother Clay intro');
+    await clickContinue();
+    await clickOpt('Have a blade made');
+    assert(W.Game.has('bellblade') && !!W.Game.G.flags.clayMet, 'Mother Clay forges Bell-metal Blade');
+    await clickOpt('Leave her');
+
+    W.Game.enter(3, 6, 4, 0, true);
+    await sleep(20);
+    press(' ');
+    await clickOpt('Take it');
+    await waitFor(() => document.getElementById('page').textContent.includes('Confession'), 'Abbot Confession prose');
+    await clickContinue();
+    await clickContinue();
+    assert(W.Game.has('confession'), 'Abbot Confession acquired');
+
+    W.Game.G.flags.boss0 = 1; W.Game.G.flags.boss2 = 1; W.Game.G.flags.boss3 = 1;
+    await W.Game.toTown();
+    await waitFor(() => document.getElementById('page').textContent.includes('Hollowmere'), 'town for Reeve check');
+    const goldBefore = W.Game.G.gold;
+    await clickOpt('Reeve');
+    await waitFor(() => document.getElementById('page').textContent.includes('grandfather'), 'Reeve reacts to Confession');
+    await clickContinue();
+    await sleep(60);
+    assert(W.Game.G.gold === goldBefore + 150 + 300 + 500 + 900, 'Reeve pays all four purse instalments (150+300+500+900)');
+
+    /* Leave town cleanly before teleporting to Floor V */
+    await clickOpt('The Abbey Lift');
+    await sleep(30);
+
+    /* 9. Floor V: lift4 windlass, carved party names (i), Abbot's Crozier (f), Joan Cooper (l), Sexton (B), all 3 endings (Z) */
+    await waitIdle();
+    W.Game.enter(4, 3, 1, 1, true); // face East into w at (4, 1)
+    W.Game.G.since = -99999;
+    await waitIdle();
+    press(' ');
+    await clickOpt('Ride up to Hollowmere');
+    await waitFor(() => document.getElementById('page').textContent.includes('Hollowmere'), 'Floor V lift4 carried party to town');
+    assert(!!W.Game.G.flags.lift4, 'Floor V windlass sets lift4');
+    await clickOpt('The Abbey Lift');
+    await clickOpt('The Belfry Below');
+    await waitIdle();
+    assert(W.Game.G.floor === 4 && W.Game.G.x === 3 && W.Game.G.y === 1, 'Town Abbey Lift multi-stop picker descends to Floor V');
+
+    W.Game.enter(4, 6, 14, 2, true);
+    W.Game.G.since = -99999;
+    await waitIdle();
+    press('w');
+    await waitFor(() => document.getElementById('page').textContent.includes(W.Game.G.party[0].name), 'Floor V wall shows party names');
+    await clickContinue();
+
+    W.Game.enter(4, 4, 17, 3, true);
+    await waitIdle();
+    press(' ');
+    await clickOpt('Open it');
+    await waitIdle();
+    assert(W.Game.has('crozier'), 'Floor V chest f grants Abbot\'s Crozier');
+
+    W.Game.enter(4, 11, 11, 1, true);
+    await waitIdle();
+    press(' ');
+    await waitFor(() => document.getElementById('page').textContent.includes('Quiet Shape'), 'Joan Cooper intro');
+    await clickContinue();
+    await clickOpt('Read her name from the Roll');
+    await clickContinue();
+    await clickContinue();
+    await waitIdle();
+    assert(!!W.Game.G.flags.joan && !!W.Game.G.flags.threshold && !!W.Game.G.flags.joanCleared, 'Joan Cooper awakened with Roll and steps aside');
+
+    W.Game.enter(4, 12, 10, 0, true);
+    await waitIdle();
+    press(' ');
+    await waitFor(() => document.getElementById('page').textContent.includes('The Sexton'), 'Sexton intro');
+    await clickContinue();
+    await clickContinue();
+    await clickOpt('Take the rope from him');
+    await waitFor(() => document.getElementById('page').textContent.includes('Rope Falls Still'), 'Sexton aftermath');
+    await clickContinue();
+    await waitIdle();
+    assert(!!W.Game.G.flags.sexton, 'Sexton defeat sets flags.sexton');
+
+    for (const [endId, btnLabel, titleCheck] of [
+      ['mercy', 'Mercy', 'I Take Away'],
+      ['silence', 'Silence', 'The Quiet Dusk'],
+      ['names', 'Names', 'I Call Back']
+    ]) {
+      delete W.Game.G.flags.ending;
+      W.Game.enter(4, 12, 8, 0, true);
+      await waitIdle();
+      press(' ');
+      await waitFor(() => document.getElementById('page').textContent.includes('I take away'), 'Bell intro for ' + endId);
+      await clickContinue();
+      await clickOpt(btnLabel);
+      while (!document.querySelector('#page .fin')) {
+        await clickContinue();
+      }
+      assert(document.getElementById('page').textContent.includes(titleCheck) && W.Game.G.flags.ending === endId, 'Ending "' + endId + '" reached (' + titleCheck + ')');
+      await clickOpt('Return to Hollowmere');
+      await waitFor(() => document.getElementById('page').textContent.includes('Hollowmere'), 'Returned to post-' + endId + ' Hollowmere');
+      if (endId !== 'names') {
+        await clickOpt('The Abbey Stair');
+        await waitIdle();
+      }
+    }
+
+    W.Game.battle = realBattle;
+    const combatRes = await W.Combat.fight([['rat', 2]], { auto: true, noFlee: true });
+    assert(combatRes.result === 'win', 'Live combat resolution succeeds');
+
+    assert(errors.length === 0, 'Zero runtime/console errors during full playtest');
+    status.className = 'pass';
+    status.textContent = 'ALL PLAYTEST CHECKS PASSED (' + results.length + ')';
+  } catch (err) {
+    status.className = 'fail';
+    status.textContent = 'FAILED: ' + err.message;
+    const g = window.W && W.Game && W.Game.G;
+    out.textContent += '\nSTATE: floor=' + (g && g.floor) + ' pos=(' + (g && g.x) + ',' + (g && g.y) + ') dir=' + (g && g.dir) + ' inTown=' + (g && g.inTown) + ' busy=' + (W.Game && W.Game.busy) + ' uiBusy=' + (W.UI && W.UI.busy) + ' wBusy=' + (W.World && W.World.busy);
+    out.textContent += '\nPAGE: ' + (document.getElementById('page').textContent || '').slice(0, 120);
+    out.textContent += '\nERRORS:\n' + errors.join('\n');
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wizaree — Validator &amp; Balance Harness</title>
+<style>
+  body { background: #14100c; color: #e7dabd; font: 15px/1.45 Georgia, serif; max-width: 960px; margin: 24px auto; padding: 0 20px; }
+  h1, h2 { font-weight: normal; color: #cda653; border-bottom: 1px solid #3b3024; padding-bottom: 4px; }
+  .ok { color: #74ab98; } .err { color: #e2674f; } .warn { color: #cda653; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; }
+  th, td { border-bottom: 1px solid #3b3024; padding: 5px 10px; text-align: left; }
+  th { color: #9c8d71; } td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  button { background: #2a2118; color: #e7dabd; border: 1px solid #5a4a36; padding: 6px 14px; font: inherit; cursor: pointer; margin-right: 8px; }
+  button:hover { border-color: #cda653; color: #cda653; }
+  pre { background: #0b0907; padding: 10px 14px; border: 1px solid #3b3024; overflow: auto; }
+</style>
+</head>
+<body>
+<h1>Wizaree — Development Tools</h1>
+<div>
+  <button id="run-val">Run Map Validator</button>
+  <button id="run-bal">Run Balance Suite (200 trials)</button>
+  <button id="run-bal-fast">Run Fast Balance (80 trials)</button>
+</div>
+<h2>Map &amp; Data Validation</h2>
+<div id="val-out">Running&hellip;</div>
+<h2>Combat Balance Simulation</h2>
+<div id="bal-out">Click a button above to simulate.</div>
+
+<!-- Stubs so game scripts load cleanly without WebGL or DOM game chrome -->
+<script>
+window.THREE = {
+  CanvasTexture: function () { return {}; },
+  NearestFilter: 1, LinearMipmapLinearFilter: 2, SRGBColorSpace: 3, RepeatWrapping: 4
+};
+</script>
+<script src="../js/data.js"></script>
+<script src="../js/sprites.js"></script>
+<script>
+W.UI = {
+  esc: s => String(s), log: () => {}, say: () => Promise.resolve(), pause: () => Promise.resolve(),
+  pick: () => Promise.resolve(null), confirm: () => Promise.resolve(false), cont: () => Promise.resolve(1),
+  tell: () => Promise.resolve(), page: () => {}, closePage: () => {}, prose: () => '', roster: () => {},
+  pcFx: () => {}, map: () => {}, where: () => {}, banner: () => {}, flash: () => {}, shake: () => {},
+  toll: () => {}, foes: () => {}, title: () => {}, idle: () => {}, clearLog: () => {}
+};
+W.Audio = { init: () => {}, play: () => {}, ambient: () => {}, toggle: () => false, muted: true };
+W.World = { load: () => {}, setPose: () => {}, setLight: () => {}, refreshObjects: () => {}, showFoes: () => {}, syncFoes: () => {}, foeFx: () => {}, clearFoes: () => {} };
+</script>
+<script src="../js/rules.js"></script>
+<script src="../js/combat.js"></script>
+<script src="../js/story.js"></script>
+<script src="../js/story2.js"></script>
+<script src="../js/story3.js" onerror="/* optional until M3 */"></script>
+<script src="../js/endings.js"></script>
+<script src="../js/game.js"></script>
+<script src="validate.js"></script>
+<script src="balance.js"></script>
+<script>
+function showValidation() {
+  const res = WizareeValidator.validate(W);
+  const el = document.getElementById('val-out');
+  let html = '<p class="' + (res.ok ? 'ok' : 'err') + '"><strong>' + (res.ok ? 'PASS' : 'FAIL') + '</strong> — ' +
+    res.errors.length + ' error(s), ' + res.warnings.length + ' warning(s).</p>';
+  if (res.errors.length) html += '<pre class="err">' + res.errors.join('\n') + '</pre>';
+  if (res.warnings.length) html += '<pre class="warn">' + res.warnings.join('\n') + '</pre>';
+  html += '<pre>' + res.info.join('\n') + '</pre>';
+  el.innerHTML = html;
+  window.__VAL_RESULT = res;
+}
+async function showBalance(n, immediate) {
+  const el = document.getElementById('bal-out');
+  el.textContent = 'Simulating ' + n + ' trials per match-up...';
+  if (!immediate) await new Promise(r => setTimeout(r, 20));
+  const rows = await WizareeBalance.runSuite(W, n);
+  window.__BAL_RESULT = rows;
+  el.innerHTML = '<table><thead><tr><th>Match-up</th><th class="num">Win %</th><th class="num">Deaths/fight</th><th class="num">HP lost %</th><th class="num">Avg rounds</th></tr></thead><tbody>' +
+    rows.map(r => '<tr><td>' + r.name + '</td><td class="num">' + r.winPct + '%</td><td class="num">' + r.deathsPerFight + '</td><td class="num">' + r.hpLostPct + '%</td><td class="num">' + r.avgRounds + '</td></tr>').join('') +
+    '</tbody></table>';
+}
+document.getElementById('run-val').onclick = showValidation;
+document.getElementById('run-bal').onclick = () => showBalance(200);
+document.getElementById('run-bal-fast').onclick = () => showBalance(80);
+showValidation();
+const balParam = +(new URLSearchParams(location.search).get('bal') || (location.hash.match(/bal=(\d+)/) || [])[1] || 0);
+if (balParam > 0) showBalance(balParam, true);
+</script>
+</body>
+</html>
