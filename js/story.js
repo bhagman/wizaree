@@ -19,10 +19,10 @@ W.Story = { arrive: [] };
   } });
   H.well = (title, text, drink) => ({ sprite: 'fountain', run: async (ev, g) => {
     g.flags.wells = g.flags.wells || {};
-    const dry = !!g.flags.wells[ev.id];
+    const dry = g.steps < (g.flags.wells[ev.id] || 0);
     const v = await UI.pick(title, dry ? 'It is empty for now.' : text, [{ label: 'Drink', value: 1, disabled: dry }, { label: 'Leave it', value: 0 }], true);
     if (!v) return;
-    g.flags.wells[ev.id] = 1; W.Audio.play('heal');
+    g.flags.wells[ev.id] = g.steps + 100 + R.rnd(101); W.Audio.play('heal');
     g.party.forEach(c => { if (c.hp > 0) { c.hp = Math.min(c.maxhp, c.hp + Math.ceil(c.maxhp * 0.6)); c.poison = false; } });
     UI.roster();
     await UI.say(drink, 'good', 600);

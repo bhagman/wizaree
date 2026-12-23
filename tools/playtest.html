@@ -226,6 +226,23 @@ console.error = function (...a) { window.__PT_ERRORS.push('console.error: ' + a.
     await clickOpt('Break camp');
     assert(W.Game.hasSave(), 'Camp save persists save state');
 
+    /* Test Lion's Mouth fountain replenishes after 100-200 steps */
+    W.Game.enter(0, 15, 3, 1, true); // face East into j at (16, 3)
+    await waitIdle();
+    const stepsAtDrink = W.Game.G.steps;
+    press(' ');
+    await clickOpt('Drink');
+    await waitIdle();
+    const readyAt = W.Game.G.flags.wells['0:j'];
+    assert(readyAt >= stepsAtDrink + 100 && readyAt <= stepsAtDrink + 200, 'Fountain sets replenishment threshold 100-200 steps ahead');
+    press(' ');
+    await waitFor(() => document.getElementById('cmd').textContent.includes('empty for now'), 'Fountain is dry before threshold');
+    await clickOpt('Leave it');
+    W.Game.G.steps = readyAt;
+    press(' ');
+    await waitFor(() => document.getElementById('cmd').textContent.includes('water is clear'), 'Fountain replenishes once steps reach threshold');
+    await clickOpt('Leave it');
+
     /* 5. Floor II: Bone Prior peaceful Roll path */
     for (const c of W.Game.G.party) { while (c.level < 12) W.Rules.levelUp(c); c.hp = c.maxhp; }
     W.Game.give('roll');
