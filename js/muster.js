@@ -62,28 +62,37 @@
 
   W.Town.title = async function () {
     UI.closePage(); UI.clearLog();
+    W.Audio.ambient('town');
     W.Game.reset();
     W.World.clearFoes(); UI.foes(null);
     W.World.load(0); W.World.setPose(5, 5, 1);
     W.Game.refresh(); UI.idle(); UI.title(true);
-    const v = await UI.menu({ container: 'title-menu', options: [
-      { label: 'A new company', value: 'new' },
-      { label: 'Continue', value: 'load', disabled: !W.Game.hasSave() }
-    ] });
-    if (v === 'load' && W.Game.load()) {
-      const G = W.Game.G;
-      UI.title(false);
-      if (G.inTown) return W.Town.run();
-      W.Game.enter(G.floor, G.x, G.y, G.dir, true);
-      UI.log('You find your place again in ' + W.FLOORS[G.floor].name + '.', 'lore');
-      return;
+    for (;;) {
+      const v = await UI.menu({ container: 'title-menu', options: [
+        { label: 'A new company', value: 'new' },
+        { label: 'Continue', value: 'load', disabled: !W.Game.hasSave() },
+        { label: 'How to play', value: 'guide' }
+      ] });
+      if (v === 'guide') {
+        if (W.Guide) W.Guide.open('primer', 0);
+        continue;
+      }
+      if (v === 'load' && W.Game.load()) {
+        const G = W.Game.G;
+        UI.title(false);
+        if (G.inTown) return W.Town.run();
+        W.Game.enter(G.floor, G.x, G.y, G.dir, true);
+        UI.log('You find your place again in ' + W.FLOORS[G.floor].name + '.', 'lore');
+        return;
+      }
+      return muster();
     }
-    return muster();
   };
 
   function boot() {
     try {
       UI.init();
+      W.Audio.init();
       W.World.init(document.getElementById('gl'));
       W.Town.title();
     } catch (err) {

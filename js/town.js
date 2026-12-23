@@ -55,14 +55,14 @@ W.Town = (function () {
       const cost = 3 * g().party.filter(R.alive).reduce((n, c) => n + c.level, 0);
       show('the inn', 'The Drowned Lamb', ['The landlord cannot tell you how the house came by its name. The sign shows a lamb, in water, and has done since before his father&rsquo;s time.',
         'There are beds, and there is the stable. The dead cannot be rested; take them to the Almonry.']);
-      const v = await UI.pick('The Drowned Lamb', g().gold + ' gold', [
+      const v = await UI.pick('The Drowned Lamb', '', [
         { label: 'Take rooms', value: 'room', hint: cost + ' gold', disabled: g().gold < cost },
         { label: 'Sleep in the stable', value: 'stable', hint: 'free' },
         { label: 'Listen to the talk', value: 'talk' }, { label: 'Leave', value: null }
       ], true);
       if (!v) return;
       if (v === 'talk') { await UI.say('&ldquo;' + RUMOURS[g().rumor++ % RUMOURS.length] + '&rdquo;', 'lore', 1500); continue; }
-      if (v === 'room') g().gold -= cost;
+      if (v === 'room') { g().gold -= cost; UI.where(); }
       await rest(v === 'room');
     }
   }
@@ -78,11 +78,11 @@ W.Town = (function () {
     let at = 0;
     for (;;) {
       UI.page({ kicker: 'the chandlery', title: kind, html: goodsHtml(ids) });
-      const id = await UI.pick(kind, g().gold + ' gold', ids.map(i => ({ label: W.ITEMS[i].name, hint: W.ITEMS[i].price + '', value: i, disabled: g().gold < W.ITEMS[i].price })), true, { start: at });
+      const id = await UI.pick(kind, '', ids.map(i => ({ label: W.ITEMS[i].name, hint: W.ITEMS[i].price + '', value: i, disabled: g().gold < W.ITEMS[i].price })), true, { start: at });
       if (!id) return;
       at = ids.indexOf(id);
       if (!W.Game.give(id)) { await UI.say('The pack will hold no more.', 'bad'); continue; }
-      g().gold -= W.ITEMS[id].price; W.Audio.play('coin');
+      g().gold -= W.ITEMS[id].price; W.Audio.play('coin'); UI.where();
       UI.log('Bought: ' + W.ITEMS[id].name + '. It is in the pack.', 'gold');
     }
   }
@@ -91,9 +91,9 @@ W.Town = (function () {
       const list = W.Game.counts(it => it.type !== 'quest' && it.price);
       if (!list.length) { await UI.say('You have nothing she would buy.'); return; }
       UI.page({ kicker: 'the chandlery', title: 'To Sell', html: goodsHtml(list.map(i => i.id), true) });
-      const id = await UI.pick('Sell', g().gold + ' gold', list.map(i => ({ label: W.ITEMS[i.id].name + (i.n > 1 ? ' \u00D7' + i.n : ''), hint: Math.floor(W.ITEMS[i.id].price / 2) + '', value: i.id })), true);
+      const id = await UI.pick('Sell', '', list.map(i => ({ label: W.ITEMS[i.id].name + (i.n > 1 ? ' \u00D7' + i.n : ''), hint: Math.floor(W.ITEMS[i.id].price / 2) + '', value: i.id })), true);
       if (!id) return;
-      W.Game.take(id); g().gold += Math.floor(W.ITEMS[id].price / 2); W.Audio.play('coin');
+      W.Game.take(id); g().gold += Math.floor(W.ITEMS[id].price / 2); W.Audio.play('coin'); UI.where();
       UI.log('Sold: ' + W.ITEMS[id].name + '.', 'gold');
     }
   }
@@ -108,7 +108,7 @@ W.Town = (function () {
     for (;;) {
       show('the chandlery', 'Wherry&rsquo;s', ['Tallow, rope, lamp-oil, and behind the counter the things people going below ask for. Bess Wherry keeps a slate by the till with her own name on it.',
         'What you buy goes into the pack. Arm yourselves from <em>The Company</em>.']);
-      const v = await UI.pick('Wherry&rsquo;s', g().gold + ' gold', [
+      const v = await UI.pick('Wherry&rsquo;s', '', [
         { label: 'Weapons', value: 'w' }, { label: 'Armour', value: 'a' }, { label: 'Provisions', value: 'p' },
         { label: 'Sell', value: 's' }, { label: 'Leave', value: null }
       ], true);
@@ -128,18 +128,18 @@ W.Town = (function () {
       const opts = g().party.filter(c => c.hp <= 0).map(c => ({ label: 'Raise ' + e(c.name), hint: 60 * c.level + ' gold', value: c, disabled: g().gold < 60 * c.level }));
       opts.push({ label: 'Draw out poison', value: 'cure', hint: sick ? '15 gold' : 'none poisoned', disabled: !sick || g().gold < 15 });
       opts.push({ label: 'Leave', value: null });
-      const v = await UI.pick('The Almonry', g().gold + ' gold', opts, true);
+      const v = await UI.pick('The Almonry', '', opts, true);
       if (!v) return;
       W.Audio.play('heal');
       if (v === 'cure') { g().gold -= 15; g().party.forEach(c => { c.poison = false; }); await UI.say('A bitter cup for each. The venom is drawn.', 'good'); }
       else { g().gold -= 60 * v.level; v.hp = v.maxhp; R.refill(v); await UI.say('<b>' + e(v.name) + '</b> opens their eyes, and asks what day it is.', 'good', 700); }
-      UI.roster(); W.Game.save();
+      UI.roster(); UI.where(); W.Game.save();
     }
   }
 
   async function pay(flag, amt, line) {
     if (g().flags[flag]) return;
-    g().flags[flag] = 1; g().gold += amt; W.Audio.play('coin');
+    g().flags[flag] = 1; g().gold += amt; W.Audio.play('coin'); UI.where();
     await UI.say(line + ' <b>' + amt + ' gold.</b>', 'gold', 1000);
   }
   async function reeve() {
@@ -221,7 +221,7 @@ W.Town = (function () {
 
   async function run() {
     g().inTown = true;
-    W.Audio.ambient(null); W.World.clearFoes(); UI.foes(null); UI.title(false);
+    W.Audio.ambient('town'); W.World.clearFoes(); UI.foes(null); UI.title(false);
     W.Game.save();
     for (;;) {
       show('a town on the mere', 'Hollowmere', hubParas()); W.Game.refresh(); UI.idle();
@@ -235,9 +235,9 @@ W.Town = (function () {
         { label: 'The Almonry', value: 'alm', hint: 'heal' },
         { label: 'The Reeve&rsquo;s Hall', value: 'reeve' },
         { label: 'The Company', value: 'camp', hint: 'equip' },
-        { label: 'Leave the tale', value: 'quit', hint: 'save' }
+        { label: 'Return to title', value: 'quit', hint: 'main menu' }
       );
-      const v = await UI.pick('Hollowmere', g().gold + ' gold', opts, false);
+      const v = await UI.pick('Hollowmere', '', opts, false);
       if (v === 'go') { if (await descend()) return; }
       else if (v === 'lift') { if (await lift()) return; }
       else if (v === 'inn') await inn();
@@ -245,7 +245,7 @@ W.Town = (function () {
       else if (v === 'alm') await almonry();
       else if (v === 'reeve') await reeve();
       else if (v === 'camp') await W.Camp.open();
-      else if (v === 'quit') { W.Game.save(); return W.Town.title(); }
+      else if (v === 'quit') { if (await W.Game.confirmReturnToTitle() === 'gone') return; }
     }
   }
 

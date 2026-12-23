@@ -5,7 +5,7 @@ W.World = (function () {
   let renderer, scene, camera, torch, ambient, canvasEl;
   let level = null, floorIdx = -1, theme = null;
   let surfaces = [], vecOnly = [], litOnly = [], billboards = [], doors = {}, objMeshes = {}, water = null;
-  let mode = 'retro', glow = 1, lightBoost = 0, darkHere = false;
+  let mode = 'retro', glow = 1, lightBoost = 0, darkHere = false, lastW = 0, lastH = 0;
   let pose = { x: 0, z: 0, ang: 0 }, tween = null, bob = 0;
   let battle = null, foes = [];
   const clock = { last: 0, t: 0 };
@@ -31,13 +31,15 @@ W.World = (function () {
     battle.scene.add(battle.light, new THREE.AmbientLight(0x8a8078, 1.1));
 
     window.addEventListener('resize', resize);
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(resize).observe(canvasEl.parentElement);
     resize();
     requestAnimationFrame(frame);
   }
 
   function resize() {
-    const r = canvasEl.parentElement.getBoundingClientRect();
-    const w = Math.max(64, Math.floor(r.width)), h = Math.max(64, Math.floor(r.height));
+    const p = canvasEl.parentElement;
+    const w = Math.max(64, Math.floor(p.clientWidth)), h = Math.max(64, Math.floor(p.clientHeight));
+    lastW = w; lastH = h;
     const scale = mode === 'retro' ? Math.max(2, Math.round(h / 270)) : 1;
     renderer.setPixelRatio(mode === 'retro' ? 1 / scale : Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(w, h, false);
@@ -269,6 +271,11 @@ W.World = (function () {
     requestAnimationFrame(frame);
     const dt = Math.min(0.05, (now - clock.last) / 1000 || 0); clock.last = now; clock.t += dt;
     if (!level) return;
+    const vp = canvasEl.parentElement;
+    if (vp) {
+      const cw = Math.max(64, Math.floor(vp.clientWidth)), ch = Math.max(64, Math.floor(vp.clientHeight));
+      if (cw !== lastW || ch !== lastH) resize();
+    }
     if (tween) {
       tween.t += dt * 1000 / tween.ms;
       const k = Math.min(1, tween.t), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;

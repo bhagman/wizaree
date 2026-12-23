@@ -8,9 +8,13 @@ W.UI = (function () {
 
   function init() {
     document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', () => W.Audio.init(), { passive: true });
     $('pad').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { W.Audio.init(); press(b.dataset.k); } });
     $('view').addEventListener('click', e => { if (!e.target.closest('button')) skip(); });
     $('log').addEventListener('click', skip);
+    const mb = $('mute-btn');
+    if (mb) mb.addEventListener('click', () => { W.Audio.init(); log(W.Audio.toggle() ? 'Sound off.' : 'Sound on.'); if (!menu && W.Game && W.Game.exploring()) idle(); });
+    if (W.Guide) W.Guide.init();
     idle();
   }
   function skip() { if (waiting) { const w = waiting; waiting = null; clearTimeout(w.timer); w.resolve(); return true; } return false; }
@@ -18,13 +22,20 @@ W.UI = (function () {
   function onKey(e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     W.Audio.init();
+    if (W.Guide && W.Guide.isOpen()) return W.Guide.onKey(e);
     if (input) return;
+    if (e.key === '?' || e.key === 'F1') { e.preventDefault(); if (W.Guide) W.Guide.toggle(); return; }
+    if (e.key === 'F5') { e.preventDefault(); if (W.Game && W.Game.quickSave) W.Game.quickSave(); return; }
+    if (e.key === 'F9') { e.preventDefault(); if (W.Game && W.Game.quickLoad) W.Game.quickLoad(); return; }
     let k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Enter', 'Escape', 'Backspace', 'Tab'].includes(e.key) || /^[a-z0-9]$/.test(k)) e.preventDefault();
     if (e.repeat && (menu || waiting)) return;
     press(k);
   }
   function press(k) {
+    if (k === '?' && W.Guide) return W.Guide.toggle();
+    if (k === 'F5' && W.Game && W.Game.quickSave) return W.Game.quickSave();
+    if (k === 'F9' && W.Game && W.Game.quickLoad) return W.Game.quickLoad();
     if (menu) return menuKey(k);
     if (skip()) return;
     if (W.Game) W.Game.key(k);
@@ -55,6 +66,7 @@ W.UI = (function () {
     });
   }
   function drawMenu() {
+    if (W.Game && W.Game.G) where();
     const { o, box, idx } = menu;
     let h = '';
     if (!o.container) {
@@ -66,20 +78,42 @@ W.UI = (function () {
       h += '<button class="opt' + (i === idx ? ' cur' : '') + '" data-i="' + i + '"' + (x.disabled ? ' disabled' : '') + '>' +
         (o.container ? '' : '<span class="k">' + key + '</span>') + '<span class="l">' + x.label + '</span>' + (x.hint ? '<span class="h">' + x.hint + '</span>' : '') + '</button>';
     });
-    if (!o.container) h += '<div class="m-foot">' + (o.cancel ? 'esc &middot; back' : '&nbsp;') + '</div>';
+    if (!o.container && o.options.some(x => x.desc)) h += '<div class="m-desc"></div>';
+    if (!o.container) {
+      h += '<div class="m-foot">' +
+        (o.cancel ? '<button class="m-foot-btn" data-act="back" title="Go back (Esc)">&larr; Back <small>(Esc)</small></button>' : '<span></span>') +
+        '<button class="m-foot-btn" data-act="codex" title="Reference Codex (? or F1)">? Codex</button></div>';
+    }
     box.innerHTML = h;
-    box.querySelectorAll('button').forEach(b => {
+    updateDesc();
+    box.querySelectorAll('button.opt').forEach(b => {
       b.addEventListener('click', () => { W.Audio.init(); choose(+b.dataset.i); });
       b.addEventListener('mouseenter', () => { if (menu && !b.disabled && menu.idx !== +b.dataset.i) { menu.idx = +b.dataset.i; mark(); if (menu.o.onFocus) menu.o.onFocus(menu.o.options[menu.idx]); } });
     });
+    const backBtn = box.querySelector('[data-act="back"]');
+    if (backBtn) backBtn.addEventListener('click', () => { W.Audio.init(); cancelMenu(); });
+    const codexBtn = box.querySelector('[data-act="codex"]');
+    if (codexBtn) codexBtn.addEventListener('click', () => { W.Audio.init(); if (W.Guide) W.Guide.toggle(); });
     const cur = box.querySelector('.cur'); if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest' });
     if (o.onFocus && o.options[idx]) o.onFocus(o.options[idx]);
   }
+  function updateDesc() {
+    if (!menu) return;
+    const d = menu.box.querySelector('.m-desc');
+    if (d) d.innerHTML = (menu.o.options[menu.idx] && menu.o.options[menu.idx].desc) || '';
+  }
   function mark() {
-    menu.box.querySelectorAll('button').forEach(b => {
+    menu.box.querySelectorAll('button.opt').forEach(b => {
       const on = +b.dataset.i === menu.idx; b.classList.toggle('cur', on);
       if (on && b.scrollIntoView) b.scrollIntoView({ block: 'nearest' });
     });
+    updateDesc();
+  }
+  function cancelMenu() {
+    if (!menu || !menu.o.cancel) return;
+    const m = menu; menu = null; W.Audio.play('back');
+    if (!m.o.container) idle();
+    m.resolve(null);
   }
   function choose(i) {
     if (!menu) return;
@@ -98,7 +132,7 @@ W.UI = (function () {
     if (k === 'ArrowUp' || k === 'w') step(-1);
     else if (k === 'ArrowDown' || k === 's') step(1);
     else if (k === 'Enter' || k === ' ') choose(menu.idx);
-    else if ((k === 'Escape' || k === 'Backspace') && menu.o.cancel) { const m = menu; menu = null; W.Audio.play('back'); if (!m.o.container) idle(); m.resolve(null); }
+    else if ((k === 'Escape' || k === 'Backspace') && menu.o.cancel) cancelMenu();
     else if (/^[0-9]$/.test(k)) { const i = k === '0' ? 9 : +k - 1; if (i < n) choose(i); }
   }
   const pick = (title, text, options, cancel, extra) => menuOpts(Object.assign({ title, text, options, cancel }, extra || {}));
@@ -107,15 +141,30 @@ W.UI = (function () {
 
   function ask(title, text, def, max) {
     return new Promise(resolve => {
-      $('cmd').innerHTML = '<div class="m-title">' + title + '</div><div class="m-text">' + text + '</div><input id="ask" maxlength="' + (max || 12) + '" value="' + esc(def || '') + '" autocomplete="off" spellcheck="false"><div class="m-foot">enter &middot; accept &nbsp; esc &middot; back</div>';
+      $('cmd').innerHTML = '<div class="m-title">' + title + '</div><div class="m-text">' + text + '</div><input id="ask" maxlength="' + (max || 12) + '" value="' + esc(def || '') + '" autocomplete="off" spellcheck="false">' +
+        '<div class="m-foot"><button class="m-foot-btn" data-act="back">&larr; Back <small>(Esc)</small></button><button class="m-foot-btn primary" data-act="ok">Accept <small>(Enter)</small></button></div>';
       const el = $('ask'); input = el; el.focus(); el.select();
+      const finish = ok => {
+        const v = ok ? el.value.trim() : null;
+        input = null; idle();
+        W.Audio.play(ok ? 'select' : 'back');
+        resolve(v || null);
+      };
       el.addEventListener('keydown', e => {
-        if (e.key === 'Enter' || e.key === 'Escape') {
-          e.preventDefault(); e.stopPropagation();
-          const v = e.key === 'Enter' ? el.value.trim() : null; input = null; idle(); resolve(v || null);
-        }
+        if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(e.key === 'Enter'); }
       });
+      $('cmd').querySelector('[data-act="back"]').addEventListener('click', () => finish(false));
+      $('cmd').querySelector('[data-act="ok"]').addEventListener('click', () => finish(true));
     });
+  }
+
+  function abort() {
+    menu = null; input = null;
+    if (waiting) { clearTimeout(waiting.timer); waiting = null; }
+    if (W.Guide && W.Guide.isOpen()) W.Guide.close();
+    closePage();
+    $('cmd').innerHTML = '';
+    const tm = $('title-menu'); if (tm) tm.innerHTML = '';
   }
 
   /* ---------- idle command panel ---------- */
@@ -125,8 +174,11 @@ W.UI = (function () {
     $('pad').hidden = false;
     if (W.Game.busy) { box.innerHTML = '<div class="m-text">&hellip;</div>'; return; }
     const rows = [['W / &uarr;', 'forward', 'w'], ['S / &darr;', 'back', 's'], ['A D / &larr; &rarr;', 'turn', null], ['Q E', 'sidestep', null],
-      ['Space', 'search / use', ' '], ['C', 'make camp', 'c'], ['V', 'view: ' + W.World.mode, 'v'],
-      ['T', 'pace: ' + SPEEDS[speedIdx].name, 't'], ['N', W.Audio.muted ? 'sound: off' : 'sound: on', 'n']];
+      ['Space', 'search / use', ' '], ['C', 'camp &amp; menu', 'c'],
+      ['F5', 'quick save', 'F5'], ['F9', 'quick load', 'F9'],
+      ['V', 'view: ' + W.World.mode, 'v'],
+      ['T', 'pace: ' + SPEEDS[speedIdx].name, 't'], ['N', W.Audio.muted ? 'sound: off' : 'sound: on', 'n'],
+      ['?', 'codex &amp; guide', '?']];
     box.innerHTML = '<div class="m-title">Explore</div><div class="keys">' +
       rows.map(r => '<kbd>' + r[0] + '</kbd>' + (r[2] ? '<button data-k="' + r[2] + '">' + r[1] + '</button>' : '<span>' + r[1] + '</span>')).join('') + '</div>';
     box.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { W.Audio.init(); press(b.dataset.k); }));
@@ -211,8 +263,21 @@ W.UI = (function () {
     c.restore();
   }
   function where() {
-    const G = W.Game.G;
-    if (!G || G.inTown || !G.party.length) { $('where-name').textContent = 'Hollowmere'; $('where-dir').textContent = ''; return; }
+    const G = W.Game.G, st = $('status');
+    if (!G || !G.party.length) {
+      $('where-name').textContent = 'Hollowmere'; $('where-dir').textContent = '';
+      if (st) st.hidden = true;
+      return;
+    }
+    if (st) {
+      st.hidden = false;
+      $('st-gold').textContent = G.gold + ' gold';
+      const fx = [];
+      if (G.light > 0) fx.push('light');
+      if (G.ward > 0) fx.push('ward \u00D7' + G.ward);
+      $('st-fx').textContent = fx.join(' \u00B7 ');
+    }
+    if (G.inTown) { $('where-name').textContent = 'Hollowmere'; $('where-dir').textContent = ''; return; }
     $('where-name').textContent = W.FLOORS[G.floor].numeral + ' \u00B7 ' + W.FLOORS[G.floor].name;
     $('where-dir').textContent = W.DIRS[G.dir].n;
   }
@@ -239,6 +304,6 @@ W.UI = (function () {
     return SPEEDS[speedIdx].name;
   }
 
-  return { init, log, say, pause, pick, confirm, cont, ask, menu: menuOpts, idle, page, closePage, prose, tell, roster, pcFx, map, where, banner, flash, shake, toll, foes, title, esc,
+  return { init, log, say, pause, pick, confirm, cont, ask, abort, menu: menuOpts, idle, page, closePage, prose, tell, roster, pcFx, map, where, banner, flash, shake, toll, foes, title, esc,
     clearLog() { $('log').innerHTML = ''; }, get busy() { return !!menu || !!waiting || !!input; }, setSpeed(s) { speed = s; }, cycleSpeed };
 })();

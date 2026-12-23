@@ -32,7 +32,8 @@
   <aside id="side">
     <div id="mapbox">
       <canvas id="map" width="300" height="300"></canvas>
-      <div id="where"><span id="where-name">Hollowmere</span><span id="where-dir"></span></div>
+      <div id="where"><span id="where-name">Hollowmere</span><span id="where-right"><span id="where-dir"></span><button id="mute-btn">&#9834;</button><button id="guide-btn">? Codex</button></span></div>
+      <div id="status"><span id="st-gold"></span><span id="st-fx"></span></div>
     </div>
     <div id="cmd"></div>
   </aside>
@@ -47,6 +48,7 @@
       <div class="title-foot">Playtest harness</div>
     </div>
   </div>
+  <div id="guide" hidden></div>
 </div>
 
 <script>
@@ -63,6 +65,7 @@ console.error = function (...a) { window.__PT_ERRORS.push('console.error: ' + a.
 <script src="../js/world.js"></script>
 <script src="../js/ui.js"></script>
 <script src="../js/rules.js"></script>
+<script src="../js/guide.js"></script>
 <script src="../js/combat.js"></script>
 <script src="../js/story.js"></script>
 <script src="../js/story2.js"></script>
@@ -126,8 +129,21 @@ console.error = function (...a) { window.__PT_ERRORS.push('console.error: ' + a.
       W.World.moveTo = (x, y, d) => { W.World.setPose(x, y, d); return Promise.resolve(); };
     }
 
-    /* 1. Title screen & CSS #pad[hidden] check */
+    /* 1. Title screen, CSS #pad[hidden], title music, and optional Tutorial & Codex tabs */
     assert(getStyle('pad', 'display') === 'none', '#pad[hidden] hides movement pad on title screen');
+    assert(W.Audio.currentAmbient === 'town', 'Title screen activates music ambient');
+    await clickOpt('How to play', 'title-menu');
+    await waitFor(() => W.Guide.isOpen() && document.getElementById('guide').textContent.includes('Walking the Dark'), 'Title tutorial opens lesson I');
+    press('ArrowRight'); await sleep(15);
+    assert(document.getElementById('guide').textContent.includes('Front Rank'), 'Tutorial advances to lesson II');
+    press('2'); await sleep(15); assert(document.getElementById('guide').textContent.includes('The Town That Forgets'), 'Codex tab 2 shows Backstory');
+    press('3'); await sleep(15); assert(document.getElementById('guide').textContent.includes('Spellblade') && document.getElementById('guide').textContent.includes('Hobbit'), 'Codex tab 3 shows Callings & Folk');
+    press('4'); await sleep(15);
+    const grimoireText = document.getElementById('guide').textContent;
+    assert(Object.keys(W.SPELLS).every(id => grimoireText.includes(W.SPELLS[id].name)), 'Codex tab 4 Grimoire documents every spell');
+    press('5'); await sleep(15); assert(document.getElementById('guide').textContent.includes('Automap Legend'), 'Codex tab 5 shows Play Guide');
+    press('Escape'); await sleep(15);
+    assert(!W.Guide.isOpen() && !document.getElementById('title').hidden, 'Closing Codex returns cleanly to Title screen');
 
     /* 2. Muster: re-roll + start */
     await clickOpt('A new company', 'title-menu');
@@ -138,6 +154,11 @@ console.error = function (...a) { window.__PT_ERRORS.push('console.error: ' + a.
     await clickContinue();
     await clickContinue();
     await waitFor(() => document.getElementById('page').textContent.includes('Hollowmere'), 'town hub');
+    assert(W.Audio.currentAmbient === 'town', 'Hollowmere activates town music ambient');
+    document.getElementById('mute-btn').click();
+    assert(W.Audio.muted === true, 'Mute button toggles audio off');
+    document.getElementById('mute-btn').click();
+    assert(W.Audio.muted === false, 'Mute button toggles audio back on');
     log(true, 'Title -> Muster (reroll) -> Intro -> Hollowmere');
 
     /* 3. Town services: Inn (rest + level-up + rumour), Almonry (raise + cure), Shop (buy/sell), Reeve */
@@ -166,12 +187,15 @@ console.error = function (...a) { window.__PT_ERRORS.push('console.error: ' + a.
     const packBefore = G.pack.length;
     await clickOpt('Pitch Torch');
     assert(G.pack.length === packBefore + 1, 'Shop buy adds item to pack');
-    press('Escape'); await sleep(20);
+    assert(document.getElementById('st-gold').textContent === G.gold + ' gold' && !document.getElementById('cmd').textContent.includes(G.gold + ' gold'), 'Gold appears only in status bar and updates immediately on buy');
+    const backBtn = await waitFor(() => document.querySelector('#cmd [data-act="back"]'), 'mouse Back button in shop');
+    backBtn.click(); await sleep(20);
     await clickOpt('Sell');
     await clickOpt('Pitch Torch');
-    assert(G.pack.length === packBefore, 'Shop sell removes item from pack');
-    press('Escape'); await sleep(20);
+    assert(G.pack.length === packBefore && document.getElementById('st-gold').textContent === G.gold + ' gold', 'Shop sell removes item and updates status gold immediately');
+    document.querySelector('#cmd [data-act="back"]').click(); await sleep(20);
     await clickOpt('Leave');
+    log(true, 'Mouse Back button cleanly exits Shop sub-menus');
 
     await clickOpt('Reeve');
     await clickContinue();
@@ -182,6 +206,8 @@ console.error = function (...a) { window.__PT_ERRORS.push('console.error: ' + a.
     await waitFor(() => document.getElementById('page').textContent.includes('The Cellarage'), 'Floor I arrival');
     await clickContinue();
     await waitFor(() => document.getElementById('page').hidden, 'page closed');
+    assert(W.Audio.currentAmbient === 0, 'Entering Floor I crossfades from town music to Floor I ambient');
+    assert(!document.getElementById('status').hidden && document.getElementById('st-gold').textContent === W.Game.G.gold + ' gold', 'Dungeon status bar displays current gold');
     assert(getStyle('pad', 'display') === 'grid', '#pad is visible while exploring');
 
     W.Game.G.since = -99999;
@@ -363,15 +389,67 @@ console.error = function (...a) { window.__PT_ERRORS.push('console.error: ' + a.
       assert(document.getElementById('page').textContent.includes(titleCheck) && W.Game.G.flags.ending === endId, 'Ending "' + endId + '" reached (' + titleCheck + ')');
       await clickOpt('Return to Hollowmere');
       await waitFor(() => document.getElementById('page').textContent.includes('Hollowmere'), 'Returned to post-' + endId + ' Hollowmere');
-      if (endId !== 'names') {
-        await clickOpt('The Abbey Stair');
-        await waitIdle();
-      }
+      await clickOpt('The Abbey Stair');
+      await waitIdle();
     }
 
+    /* Restore real battle and verify manual spell tooltips + non-disruptive Codex mid-combat! */
     W.Game.battle = realBattle;
-    const combatRes = await W.Combat.fight([['rat', 2]], { auto: true, noFlee: true });
-    assert(combatRes.result === 'win', 'Live combat resolution succeeds');
+    const manualFight = W.Combat.fight([['rat', 1]], { noFlee: true });
+    /* Choose Parry for first 4 party members, then inspect Spell descriptions on Maud (Priest) */
+    for (let p = 0; p < 4; p++) {
+      await clickOpt('Parry');
+    }
+    await clickOpt('Spell');
+    await waitFor(() => document.querySelector('#cmd .m-desc'), 'Inline spell description shown in combat');
+    const desc1 = document.querySelector('#cmd .m-desc').textContent;
+    assert(desc1.includes('One ally') && desc1.includes('Closes a wound'), 'Combat spell tooltip explains SANA inline');
+    /* Open Reference Codex RIGHT IN THE MIDDLE OF COMBAT SPELL PICKING, switch tabs, and close! */
+    press('?'); await sleep(15);
+    assert(W.Guide.isOpen(), 'Codex opens mid-combat via ? key');
+    press('4'); await sleep(15);
+    press('Escape'); await sleep(15);
+    assert(!W.Guide.isOpen() && document.querySelector('#cmd .m-desc').textContent.includes('Closes a wound'), 'Closing Codex mid-combat leaves spell menu and tooltip completely intact');
+    /* Back out with clickable mouse Back button to Parry for Maud, then cast EMBRA with Ysolt to win */
+    document.querySelector('#cmd [data-act="back"]').click(); await sleep(15);
+    await clickOpt('Parry');
+    await clickOpt('Spell');
+    const mageDesc = await waitFor(() => document.querySelector('#cmd .m-desc') && document.querySelector('#cmd .m-desc').textContent, 'Mage inline spell tooltip');
+    assert(mageDesc.includes('Fire') && mageDesc.includes('One foe'), 'Combat spell tooltip explains EMBRA element & target');
+    await clickOpt('EMBRA');
+    const combatRes = await manualFight;
+    assert(combatRes.result === 'win', 'Live manual combat completes cleanly after mid-combat Codex check');
+
+    /* Test F5 quick save, blocked F5 in combat, F9 quick load mid-combat, and Camp Return to Title (without saving) */
+    await waitIdle();
+    W.Game.G.gold = 1234;
+    press('F5'); await sleep(20);
+    assert(!W.Game.isDirty(), 'F5 quick-saves current dungeon state cleanly');
+    W.Game.G.gold = 9999;
+    assert(W.Game.isDirty(), 'State change marks game dirty');
+    W.Combat.fight([['rat', 2]], { noFlee: true });
+    await waitFor(() => W.Combat.active && document.querySelector('#cmd button.opt'), 'second live fight started');
+    assert(!W.Game.quickSave(), 'F5 quick-save is safely refused during combat');
+    press('F9'); await sleep(30);
+    assert(!W.Combat.active && W.Game.exploring() && W.Game.G.gold === 1234, 'F9 quick-loads cleanly out of combat and restores exact saved state');
+
+    W.Game.G.gold = 7777;
+    press('c'); await sleep(20);
+    await clickOpt('Return to title');
+    await waitFor(() => document.getElementById('cmd').textContent.includes('unsaved progress'), 'Return to title warns of unsaved progress');
+    await clickOpt('Return without saving');
+    await waitFor(() => !document.getElementById('title').hidden && document.querySelector('#title-menu button'), 'Returned to title screen');
+    await clickOpt('Continue', 'title-menu');
+    await waitIdle();
+    assert(W.Game.exploring() && W.Game.G.gold === 1234, 'Continue after Return without saving reloads prior save (1234g)');
+    /* Verify canvas aspect ratio stays locked across first V view switch after Continue */
+    const gl = document.getElementById('gl'), vw = document.getElementById('view');
+    const ratioBefore = gl.width / gl.height;
+    const viewRatio = vw.clientWidth / vw.clientHeight;
+    assert(Math.abs(ratioBefore - viewRatio) < 0.03, 'Canvas aspect matches #view immediately after Continue before pressing V');
+    press('v'); await sleep(20);
+    const ratioAfter = gl.width / gl.height;
+    assert(Math.abs(ratioAfter - ratioBefore) < 0.03, 'First V press does not shift field of view / aspect ratio');
 
     assert(errors.length === 0, 'Zero runtime/console errors during full playtest');
     status.className = 'pass';

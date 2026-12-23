@@ -144,13 +144,14 @@ W.Combat = (function () {
         if (g) return { type: 'fight', group: g };
       } else if (v === 'spell') {
         const id = await UI().pick('Spell', 'Which word?', known.map(k => {
-          const s = W.SPELLS[k]; return { label: s.name + ' <small>' + s.gloss + '</small>', hint: 'c' + s.lv + ' \u00D7' + c.slots[s.lv], value: k, disabled: c.slots[s.lv] <= 0 };
+          const s = W.SPELLS[k];
+          return { label: s.name + ' <small>' + s.gloss + '</small>', hint: 'c' + s.lv + ' \u00D7' + c.slots[s.lv], value: k, disabled: c.slots[s.lv] <= 0, desc: W.Guide ? W.Guide.spellSummary(k) : s.desc };
         }), true);
         if (!id) continue;
         const t = await aim(W.SPELLS[id].tgt, W.SPELLS[id].name, W.SPELLS[id].fx);
         if (t) return { type: 'spell', spell: id, target: t };
       } else if (v === 'item') {
-        const id = await UI().pick('Use', 'From the pack', usable.map(u => ({ label: W.ITEMS[u.id].name, hint: '\u00D7' + u.n, value: u.id })), true);
+        const id = await UI().pick('Use', 'From the pack', usable.map(u => ({ label: W.ITEMS[u.id].name, hint: '\u00D7' + u.n, value: u.id, desc: W.ITEMS[u.id].note || R.describe(u.id) })), true);
         if (!id) continue;
         const it = W.ITEMS[id];
         const t = await aim(it.tgt, it.name, it.fx);
@@ -344,5 +345,7 @@ W.Combat = (function () {
     return { result, rounds, xp, gold };
   }
 
-  return { fight, allyEffect, get active() { return !!buffs && groups.length > 0 && liveGroups().length > 0; } };
+  function abort() { groups = []; buffs = null; flags = null; parry = {}; auto = false; }
+
+  return { fight, allyEffect, abort, get active() { return !!buffs && groups.length > 0 && liveGroups().length > 0; } };
 })();

@@ -82,7 +82,7 @@
     }
     for (;;) {
       const price = 1800;
-      const v = await UI.pick('Mother Clay', g.gold + ' gold', [
+      const v = await UI.pick('Mother Clay', '', [
         { label: 'Ask about the Bell', value: 'bell' },
         { label: 'Have a blade made', value: 'blade', hint: g.flags.clayBlade ? 'done' : price + ' gold', disabled: !!g.flags.clayBlade },
         { label: 'Leave her', value: null }
@@ -96,7 +96,7 @@
       } else if (g.gold < price) {
         await UI.say('&ldquo;There&rsquo;s bell-metal left from the second pour. It remembers what it was cast for. But not for nothing.&rdquo;', 'lore', 1000);
       } else {
-        g.gold -= price; g.flags.clayBlade = 1; W.Game.give('bellblade'); W.Audio.play('gate');
+        g.gold -= price; g.flags.clayBlade = 1; W.Game.give('bellblade'); W.Audio.play('gate'); UI.where();
         await UI.say('She works an hour without a word, and hands you a <b>Bell-metal Blade</b>. It hums when it moves.', 'gold', 1300);
       }
     }

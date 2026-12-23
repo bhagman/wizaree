@@ -28,7 +28,8 @@
   <aside id="side">
     <div id="mapbox">
       <canvas id="map" width="300" height="300"></canvas>
-      <div id="where"><span id="where-name">Hollowmere</span><span id="where-dir"></span></div>
+      <div id="where"><span id="where-name">Hollowmere</span><span id="where-right"><span id="where-dir"></span><button id="mute-btn" title="Toggle sound &amp; music (N)">&#9834;</button><button id="guide-btn" title="Reference Codex, Spells &amp; Tutorial (? or F1)">? Codex</button></span></div>
+      <div id="status"><span id="st-gold"></span><span id="st-fx"></span></div>
     </div>
     <div id="cmd"></div>
   </aside>
@@ -50,9 +51,10 @@
         </g>
       </svg>
       <div id="title-menu"></div>
-      <div class="title-foot">W A S D &middot; arrows to walk &nbsp;&#10086;&nbsp; Enter to choose &nbsp;&#10086;&nbsp; rendered with three.js</div>
+      <div class="title-foot">W A S D &middot; arrows to walk &nbsp;&#10086;&nbsp; Enter to choose &nbsp;&#10086;&nbsp; ? for Codex &amp; spells</div>
     </div>
   </div>
+  <div id="guide" hidden></div>
 </div>
 
 <script src="vendor/three.min.js"></script>
@@ -62,6 +64,7 @@
 <script src="js/world.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/rules.js"></script>
+<script src="js/guide.js"></script>
 <script src="js/combat.js"></script>
 <script src="js/story.js"></script>
 <script src="js/story2.js"></script>

@@ -21,10 +21,13 @@ Then visit `http://localhost:8200/`.
 | `Q` `E` | Sidestep left / right |
 | `Space` / `Enter` | Search / interact / confirm |
 | `1`–`9`, `0` | Pick a menu item directly |
-| `Esc` / `Backspace` | Back / cancel |
-| `C` | Camp (inspect, equip, spells, items, order, save) |
+| `Esc` / `Backspace` | Back / cancel (or click the **← Back** button in any menu) |
+| `C` | Camp & menu (inspect, equip, spells, items, order, save/load, return to title) |
+| `F5` / `F9` | Quick save (outside combat) / Quick load (anytime) |
 | `V` | Cycle view mode (`retro` / `fine` / `vector`) |
+| `T` | Cycle text pace (`normal` / `brisk` / `fast`) |
 | `N` | Toggle sound |
+| `?` / `F1` | Open/close the Reference Codex (Tutorial, Backstory, Classes, Grimoire, Play Guide) anytime without interrupting gameplay |
 
 ## Structure
 

@@ -1,6 +1,7 @@
 /* Wizaree — every sound is synthesised; there are no audio files. */
 W.Audio = (function () {
   let ctx = null, master = null, droneGain = null, droneFilter = null, muted = false;
+  let townGain = null, townBus = null, townTimer = null, townNext = 0, townStep = 0, desired = null;
 
   function init() {
     if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
@@ -10,6 +11,8 @@ W.Audio = (function () {
       ctx = new AC();
       master = ctx.createGain(); master.gain.value = muted ? 0 : 0.5; master.connect(ctx.destination);
       startDrone();
+      initTownBus();
+      if (desired !== null) applyAmbient(desired);
     } catch (e) { ctx = null; }
   }
 
@@ -99,16 +102,189 @@ W.Audio = (function () {
     src.start(); o1.start(); o2.start(); lfo.start();
   }
 
+  /* ---------- Hollowmere town music (D Dorian, 3/4, lute + recorder + warm echo) ---------- */
+  const N = {
+    D2: 73.42, F2: 87.31, G2: 98.00, A2: 110.00, C3: 130.81, D3: 146.83, E3: 164.81,
+    F3: 174.61, G3: 196.00, A3: 220.00, B3: 246.94, C4: 261.63, D4: 293.66, E4: 329.63,
+    F4: 349.23, G4: 392.00, A4: 440.00, B4: 493.88, C5: 523.25
+  };
+  // 16 bars in 3/4 time (6 eighth-note slots per bar -> 96 steps per loop, ~41s)
+  const STEP_SEC = 0.43;
+  const CHORDS = [
+    [N.D2, N.A2, N.D3, N.F3, N.A3, N.F3], // 1 Dm
+    [N.C3, N.G3, N.C4, N.E3, N.G3, N.E3], // 2 C
+    [N.D2, N.A2, N.D3, N.F3, N.A3, N.D3], // 3 Dm
+    [N.A2, N.E3, N.A3, N.C4, N.E3, N.A3], // 4 Am
+    [N.F2, N.C3, N.F3, N.A3, N.C4, N.A3], // 5 F
+    [N.G2, N.D3, N.G3, N.B3, N.D3, N.G3], // 6 G (Dorian natural 6th)
+    [N.A2, N.E3, N.G3, N.C4, N.E3, N.G3], // 7 Am7
+    [N.D2, N.A2, N.D3, N.F3, N.A3, N.D3], // 8 Dm
+    [N.F2, N.C3, N.F3, N.A3, N.C4, N.A3], // 9 F
+    [N.C3, N.G3, N.C4, N.E3, N.G3, N.C4], // 10 C
+    [N.G2, N.D3, N.G3, N.B3, N.D3, N.B3], // 11 G
+    [N.D2, N.A2, N.D3, N.F3, N.A3, N.F3], // 12 Dm
+    [N.C3, N.G3, N.C4, N.E3, N.G3, N.E3], // 13 C
+    [N.A2, N.E3, N.A3, N.C4, N.E3, N.A3], // 14 Am
+    [N.G2, N.D3, N.G3, N.B3, N.D3, N.G3], // 15 G
+    [N.D2, N.A2, N.D3, N.F3, N.A3, 0]     // 16 Dm (breathe)
+  ];
+  // Sparse recorder melody: [stepIndex (0..95), freq, durationInSteps]
+  const MELODY = [
+    [0, N.D4, 4], [4, N.F4, 2],
+    [6, N.E4, 4], [10, N.C4, 2],
+    [12, N.D4, 3], [15, N.E4, 1], [16, N.F4, 2],
+    [18, N.E4, 4],
+    [24, N.F4, 3], [27, N.G4, 1], [28, N.A4, 2],
+    [30, N.G4, 4], [34, N.D4, 2],
+    [36, N.E4, 3], [39, N.D4, 1], [40, N.C4, 2],
+    [42, N.D4, 5],
+    [48, N.A4, 4], [52, N.C5, 2],
+    [54, N.G4, 4], [58, N.E4, 2],
+    [60, N.G4, 3], [63, N.A4, 1], [64, N.B4, 2],
+    [66, N.A4, 4],
+    [72, N.G4, 3], [75, N.F4, 1], [76, N.E4, 2],
+    [78, N.E4, 3], [81, N.D4, 1], [82, N.C4, 2],
+    [84, N.D4, 2], [86, N.E4, 2], [88, N.G4, 2], // 3-note Hollowmere motif
+    [90, N.D4, 5]
+  ];
+  const MELODY_MAP = {};
+  MELODY.forEach(m => { MELODY_MAP[m[0]] = m; });
+
+  function initTownBus() {
+    townGain = ctx.createGain(); townGain.gain.value = 0;
+    townBus = ctx.createGain(); townBus.gain.value = 1;
+    const delay = ctx.createDelay(1.0); delay.delayTime.value = 0.34;
+    const fb = ctx.createGain(); fb.gain.value = 0.28;
+    const lpf = ctx.createBiquadFilter(); lpf.type = 'lowpass'; lpf.frequency.value = 1200;
+    townBus.connect(townGain);
+    townBus.connect(delay);
+    delay.connect(lpf); lpf.connect(fb); fb.connect(delay);
+    lpf.connect(townGain);
+    townGain.connect(master);
+  }
+
+  function lutePluck(freq, t, vol, dur) {
+    const o = ctx.createOscillator(), o2 = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    o.type = 'triangle'; o.frequency.setValueAtTime(freq, t);
+    o2.type = 'sine'; o2.frequency.setValueAtTime(freq * 2, t);
+    f.type = 'lowpass'; f.frequency.setValueAtTime(Math.min(2600, freq * 6), t);
+    f.frequency.exponentialRampToValueAtTime(Math.max(240, freq * 1.8), t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const g2 = ctx.createGain(); g2.gain.value = 0.22;
+    o.connect(f); o2.connect(g2); g2.connect(f); f.connect(g); g.connect(townBus);
+    o.start(t); o2.start(t); o.stop(t + dur + 0.06); o2.stop(t + dur + 0.06);
+  }
+
+  function recorderNote(freq, t, dur, vol) {
+    const o = ctx.createOscillator(), o2 = ctx.createOscillator(), lfo = ctx.createOscillator(), lg = ctx.createGain();
+    const f = ctx.createBiquadFilter(), g = ctx.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(freq, t);
+    o2.type = 'triangle'; o2.frequency.setValueAtTime(freq, t);
+    lfo.frequency.value = 4.6; lg.gain.value = freq * 0.006;
+    lfo.connect(lg); lg.connect(o.frequency); lg.connect(o2.frequency);
+    const g2 = ctx.createGain(); g2.gain.value = 0.18;
+    f.type = 'lowpass'; f.frequency.value = 1500;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + Math.min(0.14, dur * 0.25));
+    g.gain.setValueAtTime(vol * 0.88, t + Math.max(0.15, dur - 0.18));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(f); o2.connect(g2); g2.connect(f); f.connect(g); g.connect(townBus);
+    o.start(t); o2.start(t); lfo.start(t);
+    o.stop(t + dur + 0.08); o2.stop(t + dur + 0.08); lfo.stop(t + dur + 0.08);
+  }
+
+  function distantBell(t) {
+    const base = 196; // gentle G3 harmonic far away across the mere
+    [[1, 0.045], [2, 0.02], [2.51, 0.01]].forEach(p => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(base * p[0], t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(p[1], t + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 4.2 / p[0]);
+      o.connect(g); g.connect(townBus); o.start(t); o.stop(t + 4.4);
+    });
+  }
+
+  function scheduleTown() {
+    if (!ctx || !townTimer) return;
+    while (townNext < ctx.currentTime + 0.35) {
+      const step = townStep % 96;
+      const bar = Math.floor(step / 6), sub = step % 6;
+      const note = CHORDS[bar][sub];
+      if (note) {
+        const isRoot = sub === 0;
+        lutePluck(note, townNext, isRoot ? 0.13 : (sub === 2 || sub === 4 ? 0.085 : 0.055), isRoot ? 2.4 : 1.35);
+      }
+      const mel = MELODY_MAP[step];
+      if (mel) {
+        // After the Names ending, resolve the final 3-note motif on the fourth note (A4)
+        const resolved = step === 90 && W.Game && W.Game.G && W.Game.G.flags && W.Game.G.flags.ending === 'names';
+        if (resolved) {
+          recorderNote(N.A4, townNext, STEP_SEC * 2, 0.085);
+          recorderNote(N.D4, townNext + STEP_SEC * 2, STEP_SEC * 3.2, 0.085);
+        } else {
+          recorderNote(mel[1], townNext, mel[2] * STEP_SEC * 0.96, 0.085);
+        }
+      }
+      if (step === 90) distantBell(townNext);
+      townNext += STEP_SEC;
+      townStep++;
+    }
+  }
+
+  function startTownMusic() {
+    if (!ctx) return;
+    if (!townTimer) {
+      townStep = 0;
+      townNext = ctx.currentTime + 0.12;
+      townTimer = setInterval(scheduleTown, 120);
+      scheduleTown();
+    }
+    townGain.gain.cancelScheduledValues(ctx.currentTime);
+    townGain.gain.setValueAtTime(townGain.gain.value, ctx.currentTime);
+    townGain.gain.linearRampToValueAtTime(0.55, ctx.currentTime + 1.4);
+  }
+
+  function stopTownMusic() {
+    if (townTimer) { clearInterval(townTimer); townTimer = null; }
+    if (ctx && townGain) {
+      townGain.gain.cancelScheduledValues(ctx.currentTime);
+      townGain.gain.setValueAtTime(townGain.gain.value, ctx.currentTime);
+      townGain.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.9);
+    }
+  }
+
+  function applyAmbient(level) {
+    if (!ctx) return;
+    if (level === 'town') {
+      droneGain.gain.cancelScheduledValues(ctx.currentTime);
+      droneGain.gain.setValueAtTime(droneGain.gain.value, ctx.currentTime);
+      droneGain.gain.linearRampToValueAtTime(0, ctx.currentTime + 1.0);
+      startTownMusic();
+      return;
+    }
+    stopTownMusic();
+    const v = level == null ? 0 : 0.09 + level * 0.012;
+    droneGain.gain.cancelScheduledValues(ctx.currentTime);
+    droneGain.gain.setValueAtTime(droneGain.gain.value, ctx.currentTime);
+    droneGain.gain.linearRampToValueAtTime(v, ctx.currentTime + 1.5);
+    droneFilter.frequency.value = level == null ? 220 : 240 - level * 28;
+  }
+
   return {
     init,
     play(name, arg) { if (!ctx || muted || !S[name]) return; try { S[name](arg); } catch (e) { /* audio is never fatal */ } },
-    ambient(level) {
-      if (!ctx) return;
-      const v = level == null ? 0 : 0.09 + level * 0.012;
-      droneGain.gain.linearRampToValueAtTime(v, ctx.currentTime + 1.5);
-      droneFilter.frequency.value = level == null ? 220 : 240 - level * 28;
+    ambient(level) { desired = level; applyAmbient(level); },
+    toggle() {
+      muted = !muted;
+      if (master) master.gain.value = muted ? 0 : 0.5;
+      const b = document.getElementById('mute-btn');
+      if (b) { b.textContent = muted ? '\u266A off' : '\u266A'; b.classList.toggle('off', muted); }
+      return muted;
     },
-    toggle() { muted = !muted; if (master) master.gain.value = muted ? 0 : 0.5; return muted; },
-    get muted() { return muted; }
+    get muted() { return muted; },
+    get currentAmbient() { return desired; }
   };
 })();

@@ -1,7 +1,7 @@
 /* Wizaree — game state, exploration, chests, camp. */
 W.Game = (function () {
   const R = W.Rules, SAVE_KEY = 'wizaree.save.v1';
-  let G = null, busy = false;
+  let G = null, busy = false, lastSavedJson = null, session = 0;
   const UI = () => W.UI;
   const N = 20;
 
@@ -59,7 +59,7 @@ W.Game = (function () {
     }
   }
   function syncLight() { W.World.setLight(G.light > 0, inRect(W.FLOORS[G.floor].dark, G.x, G.y)); }
-  function addLight(n) { G.light = Math.max(G.light, n); syncLight(); UI().map(); }
+  function addLight(n) { G.light = Math.max(G.light, n); syncLight(); UI().map(); UI().where(); }
 
   /* ---------- pack ---------- */
   const has = id => G.pack.includes(id);
@@ -76,14 +76,93 @@ W.Game = (function () {
   const wiped = () => !G.party.some(R.alive);
 
   /* ---------- saving ---------- */
-  function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(G)); return true; } catch (e) { return false; } }
+  function save() {
+    try {
+      const s = JSON.stringify(G);
+      localStorage.setItem(SAVE_KEY, s);
+      lastSavedJson = s;
+      return true;
+    } catch (e) { return false; }
+  }
   function hasSave() { try { return !!localStorage.getItem(SAVE_KEY); } catch (e) { return false; } }
   function load() {
     try {
-      const s = JSON.parse(localStorage.getItem(SAVE_KEY));
+      const rawStr = localStorage.getItem(SAVE_KEY);
+      const s = JSON.parse(rawStr);
       if (!s || s.v !== 1 || !s.party || !s.party.length) return false;
-      G = Object.assign(newState(), s); return true;
+      G = Object.assign(newState(), s);
+      lastSavedJson = JSON.stringify(G);
+      return true;
     } catch (e) { return false; }
+  }
+  function isDirty() {
+    if (!G || !G.party || !G.party.length) return false;
+    return !hasSave() || JSON.stringify(G) !== lastSavedJson;
+  }
+  function quickSave() {
+    if (!G || !G.party || !G.party.length) return false;
+    const inCamp = W.Camp && W.Camp.isOpen && W.Camp.isOpen();
+    const safe = !W.Combat.active && (G.inTown || inCamp || (exploring() && !busy && !UI().busy));
+    if (!safe) {
+      UI().log('Cannot quick-save in the middle of a fight or action.', 'bad');
+      return false;
+    }
+    if (save()) {
+      W.Audio.play('select');
+      UI().log('Quick-saved your names. (Press F9 anytime to reload.)', 'good');
+      return true;
+    }
+    UI().log('Saving is unavailable in this browser.', 'bad');
+    return false;
+  }
+  function quickLoad() {
+    if (!hasSave()) {
+      UI().log('No saved game to load.', 'bad');
+      return false;
+    }
+    session++;
+    UI().abort();
+    if (W.Combat && W.Combat.abort) W.Combat.abort();
+    if (W.Camp && W.Camp.reset) W.Camp.reset();
+    busy = false;
+    W.World.clearFoes(); UI().foes(null);
+    if (!load()) { UI().log('Could not read saved game.', 'bad'); return false; }
+    W.Audio.play('select');
+    if (G.inTown) {
+      W.Town.run();
+      UI().log('Loaded your last save in Hollowmere.', 'good');
+    } else {
+      enter(G.floor, G.x, G.y, G.dir, true);
+      UI().log('Loaded your last save in ' + W.FLOORS[G.floor].name + '.', 'good');
+    }
+    return true;
+  }
+  function returnToTitle() {
+    session++;
+    UI().abort();
+    if (W.Combat && W.Combat.abort) W.Combat.abort();
+    if (W.Camp && W.Camp.reset) W.Camp.reset();
+    busy = false;
+    W.World.clearFoes(); UI().foes(null);
+    W.Town.title();
+  }
+  async function confirmReturnToTitle() {
+    const dirty = isDirty();
+    const opts = dirty
+      ? [
+          { label: 'Save &amp; return to title', value: 'save', hint: 'keeps progress' },
+          { label: 'Return without saving', value: 'nosave', hint: 'discard unsaved' },
+          { label: 'Stay here', value: null }
+        ]
+      : [
+          { label: 'Return to title', value: 'nosave' },
+          { label: 'Stay here', value: null }
+        ];
+    const v = await UI().pick('Return to Title', dirty ? 'You have unsaved progress since your last save.' : 'Your progress is saved.', opts, true);
+    if (!v) return false;
+    if (v === 'save') save();
+    returnToTitle();
+    return 'gone';
   }
 
   /* ---------- entering and leaving ---------- */
@@ -211,7 +290,7 @@ W.Game = (function () {
     W.Audio.play('bell', G.floor); UI().toll();
     const msg = G.floor >= 4 ? 'Ahead in the dark, the Bell tolls. The stone shakes.' : (G.floor === 3 ? 'Just below the casting floor, the Bell tolls. Once.' : 'Far below, the Bell tolls. Once.');
     await UI().say(msg, 'lore', 1500);
-    if (G.ward > 0) { G.ward--; return UI().say('You hold to what you know, and the note passes over you.' + (G.ward ? '' : ' That was the last of your warding.'), 'good', 600); }
+    if (G.ward > 0) { G.ward--; UI().where(); return UI().say('You hold to what you know, and the note passes over you.' + (G.ward ? '' : ' That was the last of your warding.'), 'good', 600); }
     const r = Math.random(), casters = alive().filter(c => c.slots.some(n => n > 0) && !R.quiet(c));
     if (r < 0.45) {
       const s = G.seen[G.floor];
@@ -260,8 +339,10 @@ W.Game = (function () {
     if (ob) { if (rel === 0) return runEvent(ob); return bumpInto(d); }
     if (ch === '<' || ch === '>') { if (rel === 0) return stairs(ch); return bumpInto(d); }
     if ((ch === 'D' || ch === 'L') && !isOpen(tx, ty)) { if (rel === 0) return openDoorAt(tx, ty, ch); return bumpInto(d); }
+    const sid = session;
     G.x = tx; G.y = ty; W.Audio.play('step');
     await W.World.moveTo(tx, ty, G.dir);
+    if (sid !== session) return;
     return afterStep();
   }
   async function turn(by) {
@@ -290,7 +371,7 @@ W.Game = (function () {
   }
   async function afterStep() {
     G.steps++; G.since++; markSeen(); UI().map();
-    if (G.light > 0) { G.light--; if (!G.light) UI().log('Your light gutters and goes out.'); }
+    if (G.light > 0) { G.light--; if (!G.light) { UI().log('Your light gutters and goes out.'); UI().where(); } }
     syncLight();
     if (G.steps % 4 === 0) {
       const sick = alive().filter(c => c.poison && c.hp > 1);
@@ -319,14 +400,15 @@ W.Game = (function () {
       t: async () => { UI().log('Text pace: ' + UI().cycleSpeed() + '.'); },
       n: async () => { UI().log(W.Audio.toggle() ? 'Sound off.' : 'Sound on.'); } }[k];
     if (!act) return;
+    const sid = session;
     busy = true;
-    Promise.resolve().then(act).catch(e => { console.error(e); UI().log('Something went wrong: ' + e.message, 'bad'); }).then(() => { busy = false; if (exploring()) UI().idle(); });
+    Promise.resolve().then(act).catch(e => { console.error(e); UI().log('Something went wrong: ' + e.message, 'bad'); }).then(() => { if (sid === session) { busy = false; if (exploring()) UI().idle(); } });
   }
 
   return {
-    get G() { return G; }, get busy() { return busy; }, reset() { G = newState(); return G; },
+    get G() { return G; }, get busy() { return busy; }, reset() { G = newState(); lastSavedJson = null; return G; },
     cell, isOpen, eventAt, objects, objectAt, find, openDir, has, carries, take, give, counts, usables, alive, wiped, addLight, markSeen,
-    save, load, hasSave, enter, toTown, gameOver, battle, chest, refresh, exploring, key, step, turn, toll, N
+    save, load, hasSave, isDirty, quickSave, quickLoad, returnToTitle, confirmReturnToTitle, enter, toTown, gameOver, battle, chest, refresh, exploring, key, step, turn, toll, N
   };
 })();
 
@@ -339,7 +421,7 @@ W.Camp = (function () {
     const stats = W.STATS.map(s => '<span>' + W.STAT_NAMES[s] + '</span><span>' + R.stat(c, s) + '</span>').join('');
     const eq = ['weapon', 'armor', 'shield', 'helm', 'trinket'].map(s => '<span>' + s + '</span><span>' + (c.eq[s] ? W.ITEMS[c.eq[s]].name : '\u2014') + '</span>').join('');
     const next = c.level >= W.MAX_LEVEL ? '\u2014' : Math.max(0, R.xpFor(c.level + 1) - c.xp);
-    const sp = R.spells(c).map(id => { const s = W.SPELLS[id]; return '<span>' + s.name + ' <i>' + s.gloss + '</i></span><span>circle ' + s.lv + '</span>'; }).join('');
+    const sp = R.spells(c).map(id => { const s = W.SPELLS[id]; return '<span><b>' + s.name + '</b> <i>' + s.gloss + '</i><small class="sp-desc">' + s.desc + '</small></span><span>c' + s.lv + '</span>'; }).join('');
     return '<div class="sheet"><div><h3>the person</h3><div class="kv"><span>Race</span><span>' + W.RACES[c.race].name + '</span><span>Class</span><span>' + k.name +
       '</span><span>Level</span><span>' + c.level + '</span><span>Experience</span><span>' + c.xp + '</span><span>To advance</span><span>' + next +
       '</span><span>Hit points</span><span>' + c.hp + ' / ' + c.maxhp + '</span><span>Armour class</span><span>' + R.ac(c) + '</span><span>Strikes</span><span>' + R.swings(c) + ' \u00D7 ' + R.dice(w.dmg) +
@@ -405,8 +487,11 @@ W.Camp = (function () {
       if (!c) return;
       for (;;) {
         const list = R.spells(c).filter(id => W.SPELLS[id].use !== 'combat');
-        const id = await UI().pick(e(c.name), R.slotText(c), list.map(k => { const s = W.SPELLS[k]; return { label: s.name + ' <small>' + s.gloss + '</small>', hint: 'c' + s.lv + ' \u00D7' + c.slots[s.lv], value: k, disabled: c.slots[s.lv] <= 0 }; }), true,
-          { onFocus: o => UI().page({ kicker: 'the spell', title: W.SPELLS[o.value].name, html: UI().prose([W.SPELLS[o.value].gloss + '. ' + W.SPELLS[o.value].desc], 'plain') }) });
+        const id = await UI().pick(e(c.name), R.slotText(c), list.map(k => {
+          const s = W.SPELLS[k];
+          return { label: s.name + ' <small>' + s.gloss + '</small>', hint: 'c' + s.lv + ' \u00D7' + c.slots[s.lv], value: k, disabled: c.slots[s.lv] <= 0, desc: W.Guide ? W.Guide.spellSummary(k) : s.desc };
+        }), true,
+          { onFocus: o => UI().page({ kicker: 'the spell', title: W.SPELLS[o.value].name, html: UI().prose([W.SPELLS[o.value].gloss + ' &mdash; ' + (W.Guide ? W.Guide.spellSummary(o.value) : W.SPELLS[o.value].desc)], 'plain') }) });
         if (!id) break;
         const sp = W.SPELLS[id];
         c.slots[sp.lv]--;
@@ -422,7 +507,7 @@ W.Camp = (function () {
       const list = W.Game.usables(false);
       UI().page({ kicker: 'the company', title: 'The Pack', html: campHtml() });
       if (!list.length) { await UI().say('Nothing in the pack to use here.'); return; }
-      const id = await UI().pick('Use', 'From the pack', list.map(u => ({ label: W.ITEMS[u.id].name, hint: '\u00D7' + u.n, value: u.id })), true);
+      const id = await UI().pick('Use', 'From the pack', list.map(u => ({ label: W.ITEMS[u.id].name, hint: '\u00D7' + u.n, value: u.id, desc: W.ITEMS[u.id].note || R.describe(u.id) })), true);
       if (!id) return;
       const it = W.ITEMS[id];
       const r = await effect(it, null, true);
@@ -440,25 +525,42 @@ W.Camp = (function () {
       p[i] = b; p[j] = a; UI().roster();
     }
   }
+  let campOpen = false;
   async function open() {
     const town = G().inTown;
-    for (;;) {
-      UI().page({ kicker: 'the company', title: town ? 'The Company' : 'Camp', html: campHtml(), veil: false });
-      const v = await UI().pick(town ? 'The Company' : 'Camp', '', [
-        { label: 'Inspect &amp; equip', value: 'inspect' }, { label: 'Cast a spell', value: 'spells', disabled: !G().party.some(c => c.hp > 0 && R.spells(c).some(id => W.SPELLS[id].use !== 'combat')) },
-        { label: 'Use an item', value: 'items' }, { label: 'Marching order', value: 'order' },
-        { label: 'Write down your names', value: 'save', hint: 'save' }, { label: town ? 'Back' : 'Break camp', value: null }
-      ], true);
-      if (!v) break;
-      let r = null;
-      if (v === 'inspect') await inspect();
-      else if (v === 'spells') r = await spells();
-      else if (v === 'items') r = await items();
-      else if (v === 'order') await order();
-      else if (v === 'save') await UI().say(W.Game.save() ? 'You write your names where you will not lose them. (Saved.)' : 'The ink will not take. (Saving is unavailable in this browser.)', 'good');
-      if (r === 'gone') return;
+    campOpen = true;
+    try {
+      for (;;) {
+        UI().page({ kicker: 'the company', title: town ? 'The Company' : 'Camp', html: campHtml(), veil: false });
+        const v = await UI().pick(town ? 'The Company' : 'Camp', '', [
+          { label: 'Inspect &amp; equip', value: 'inspect' },
+          { label: 'Cast a spell', value: 'spells', disabled: !G().party.some(c => c.hp > 0 && R.spells(c).some(id => W.SPELLS[id].use !== 'combat')) },
+          { label: 'Use an item', value: 'items' },
+          { label: 'Marching order', value: 'order' },
+          { label: 'Write down your names', value: 'save', hint: 'save · F5' },
+          { label: 'Reload last save', value: 'load', hint: 'load · F9', disabled: !W.Game.hasSave() },
+          { label: 'Return to title', value: 'title', hint: 'main menu' },
+          { label: town ? 'Back' : 'Break camp', value: null }
+        ], true);
+        if (!v) break;
+        let r = null;
+        if (v === 'inspect') await inspect();
+        else if (v === 'spells') r = await spells();
+        else if (v === 'items') r = await items();
+        else if (v === 'order') await order();
+        else if (v === 'save') await UI().say(W.Game.save() ? 'You write your names where you will not lose them. (Saved.)' : 'The ink will not take. (Saving is unavailable in this browser.)', 'good');
+        else if (v === 'load') {
+          const ok = await UI().confirm('Reload Last Save', W.Game.isDirty() ? 'Discard unsaved progress and reload your last save?' : 'Reload your last saved game?');
+          if (ok) { campOpen = false; W.Game.quickLoad(); return; }
+        } else if (v === 'title') {
+          r = await W.Game.confirmReturnToTitle();
+        }
+        if (r === 'gone') return;
+      }
+      if (!town) { UI().closePage(); W.Game.refresh(); }
+    } finally {
+      campOpen = false;
     }
-    if (!town) { UI().closePage(); W.Game.refresh(); }
   }
-  return { open, sheetHtml };
+  return { open, sheetHtml, isOpen: () => campOpen, reset() { campOpen = false; } };
 })();
